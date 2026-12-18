@@ -25,17 +25,17 @@ Publish the repository root. There is no build command. Paths are relative (`./s
 3. **Boards.** A masonry wall. Make a board and pin a clip, photo, or note.
 4. **Groups and events.** Browse, join, leave, and create groups. Post inside a group. RSVP Going or Interested, or create an event.
 5. **Pages and friends.** Create a page and follow it. Add a friend in this browser and remove them later.
-6. **Live rooms.** Go Live is on the header and on profiles. Starting a room asks for the camera and microphone. If you decline, or none is available, the Roses Live Studio is used and the camera stays off. The room has chat, rose bursts, a timer, and a watching count of 1, because the room is this device. Save highlight keeps a clip in your videos.
+6. **Live rooms.** Go Live is on the header and on profiles. Starting a room asks for the camera and microphone. If you decline, or none is available, the Roses Live Studio is used and the camera stays off. The room is listed on the LIVE tab for anyone who has the public directory open. Other people can watch the camera or the Live Studio picture, see who is live, and chat. Save highlight keeps a clip on the broadcaster’s device.
 
 ## What stays on this device
 
-Notes, profiles, follows, friends, groups, events, pages, boards, reactions, and comments are in `localStorage` (`roses.app.v1`). Photos and videos you add are in IndexedDB (`roses-media`), with images reduced before they are stored. Counts are the ones this browser has. Nothing is added to make a number look larger.
+Notes, profiles, follows, friends, groups, events, pages, boards, reactions, and comments are in `localStorage` (`roses.app.v1`). Photos and videos you add are in IndexedDB (`roses-media`), with images reduced before they are stored. Counts for those are the ones this browser has. Nothing is added to make a number look larger. A public live is the exception: the room list, chat, and picture signals leave the device, and the watching count is the broadcaster plus connected viewers.
 
 The house profile `@roses` ships with a short welcome, a few built-in clips, one note, one story, three groups with no members yet, and one upcoming Creator Q&A live. Your profile starts as Creator, `@creator`.
 
 ## Live rooms on a static host
 
-GitHub Pages, and any other static host, can run Go Live in the visitor’s own browser: camera or Roses Live Studio, chat, roses, timer, and a saved highlight. That host does not relay the camera to other people. A room that several devices watch at once needs a separate realtime media server. This project does not include one, and it does not pretend the watching count is larger than this device.
+GitHub Pages still only serves the files. It does not see the camera or the chat. Public live uses free MQTT brokers (HiveMQ and EMQX) for the room list, chat, and WebRTC signaling, with no account. The picture and microphone audio go directly from the broadcaster’s browser to each viewer. The broadcaster sends one copy per viewer, and a room accepts up to 5 viewers. Google and Cloudflare STUN servers help that direct connection. There is no media relay, so some networks can join the chat and still not receive the picture. If the browser crashes, the listing drops off about 40 seconds after the last update. Names in a live are the display name from that browser, not a verified account. Details are in [privacy.html](privacy.html).
 
 ## X Money and donations
 
