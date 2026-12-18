@@ -722,12 +722,43 @@
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
     var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search Roses" placeholder="Search clips, notes, groups, lives"></label>';
-    var postBtn = (r.name === "home" || r.name === "v") ? '<button type="button" class="btn btn-quiet" data-action="new-video">Post</button>' : "";
-    document.getElementById("topbar").innerHTML = left + search + '<span class="spacer"></span>' + postBtn +
+    var postBtn = (r.name === "home" || r.name === "v") ? '<button type="button" class="btn btn-quiet phone-defer" data-action="new-video">Post</button>' : "";
+    var badgeN = xcall("badgeCount");
+    if (typeof badgeN !== "number" || badgeN < 0) badgeN = 0;
+    var badge = badgeN ? '<span class="dot-count">' + badgeN + "</span>" : "";
+    var onVideo = (r.name === "home" || r.name === "v") && r.a !== "live";
+    var sortLabel = ui.videoSort === "latest" ? "Latest" : "Unfinished first";
+    var menu = '<div id="phone-menu" class="phone-menu" hidden>' +
+      (onVideo ? '<button type="button" data-action="new-video">Post a video</button>' : "") +
+      '<a href="#/explore">Explore</a>' +
+      '<a href="#/inbox">Inbox' + badge + "</a>" +
+      (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
+      '<button type="button" data-action="open-now">Now</button>' +
+      '<a href="./privacy.html">Privacy</a>' +
+      '<button type="button" data-action="support-open" data-who="site" data-external-support="1">Support</button>' +
+      "</div>";
+    var searchBtn = hideSearch ? "" : '<button type="button" class="top-icon top-search-btn" data-action="toggle-search" aria-label="Search" aria-expanded="false">' + icon("search") + "</button>";
+    var moreBtn = '<button type="button" class="top-icon top-more-btn" data-action="phone-menu" aria-label="More actions" aria-expanded="false">' + icon("more") + badge + "</button>";
+    document.getElementById("topbar").innerHTML = '<div class="top-row">' + left + search + '<span class="spacer"></span>' + postBtn +
       (xcall("topbar") || "") +
-      '<button type="button" class="btn btn-quiet now-toggle" data-action="open-now">Now</button>' +
-      '<span class="mobile-tools"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
-      '<button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot" aria-hidden="true"></span>Go Live</button>';
+      '<button type="button" class="btn btn-quiet now-toggle phone-defer" data-action="open-now">Now</button>' +
+      '<span class="mobile-tools phone-defer"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
+      searchBtn + moreBtn +
+      '<button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot" aria-hidden="true"></span>Go Live</button></div>' + menu;
+    var bar = document.getElementById("topbar");
+    if (bar && ui.searchOpen) bar.classList.add("search-open");
+    requestAnimationFrame(placeToast);
+  }
+  function placeToast() {
+    var bar = document.getElementById("topbar");
+    if (!bar) return;
+    var below = Math.round(bar.getBoundingClientRect().bottom + 8);
+    document.documentElement.style.setProperty("--toast-top", below + "px");
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    var el = document.getElementById("toast");
+    if (el) el.classList.remove("show");
   }
 
   function videoMatches(v) {
@@ -3621,6 +3652,8 @@
   function onClick(e) {
     var btn = e.target.closest("[data-action]");
     if (!btn) {
+      var openMenu = document.getElementById("phone-menu");
+      if (openMenu && !openMenu.hidden && !(e.target.closest && e.target.closest("#phone-menu"))) openMenu.hidden = true;
       var media = e.target.closest(".vmedia");
       if (media && media.closest(".vcard")) {
         var card = media.closest(".vcard");
@@ -3649,6 +3682,26 @@
       return;
     }
     var action = btn.getAttribute("data-action");
+    if (action === "phone-menu") {
+      var menuEl = document.getElementById("phone-menu");
+      if (!menuEl) return;
+      menuEl.hidden = !menuEl.hidden;
+      btn.setAttribute("aria-expanded", menuEl.hidden ? "false" : "true");
+      return;
+    }
+    if (action === "toggle-search") {
+      var bar = document.getElementById("topbar");
+      if (!bar) return;
+      ui.searchOpen = !bar.classList.contains("search-open");
+      bar.classList.toggle("search-open", ui.searchOpen);
+      btn.setAttribute("aria-expanded", ui.searchOpen ? "true" : "false");
+      var field = document.getElementById("search");
+      if (ui.searchOpen && field) field.focus();
+      requestAnimationFrame(placeToast);
+      return;
+    }
+    var phoneMenu = document.getElementById("phone-menu");
+    if (phoneMenu) phoneMenu.hidden = true;
     if (xcall("action", { action: action, btn: btn, event: e }) === true) return;
     if (action === "modal-close") {
       if (e.target.closest(".modal")) return;
@@ -4125,6 +4178,7 @@
   function onResize() {
     sizeCards();
     for (var i = 0; i < playerList.length; i++) playerList[i].resize();
+    placeToast();
   }
   function onVis() {
     if (document.hidden) {
@@ -4145,6 +4199,10 @@
   }
   function onHash() {
     document.body.classList.remove("show-now");
+    ui.searchOpen = false;
+    var bar = document.getElementById("topbar");
+    if (bar) bar.classList.remove("search-open");
+    hideToast();
     ui.holdStoryRefresh = true;
     closeModal();
     closeStory();

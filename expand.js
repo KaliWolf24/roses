@@ -160,7 +160,7 @@
 
   function exploreHTML() {
     var tags = tagCounts();
-    var tagBits = tags.length ? '<div class="board-row">' + tags.slice(0, 24).map(function (t) {
+    var tagBits = tags.length ? '<div class="tag-row">' + tags.slice(0, 24).map(function (t) {
       return '<a class="board-chip" href="#/tag/' + encodeURIComponent(t.tag) + '"><strong>#' + R.esc(t.tag) + '</strong><span class="meta">' + t.n + (t.n === 1 ? " use on this device" : " uses on this device") + "</span></a>";
     }).join("") + "</div>" : '<p class="empty">Tags show up when a clip or note uses one.</p>';
     var cont = [];
@@ -1462,6 +1462,7 @@
         '<a class="now-card" href="#/saved"><strong>Saved</strong><span>' + saved + "</span></a>" +
         '<a class="now-card" href="#/settings"><strong>Scheduled notes</strong><span>' + scheduled + " waiting</span></a>";
     },
+    badgeCount: function () { return ready() ? unreadCount() : 0; },
     topbar: function () {
       if (!ready()) return "";
       var n = unreadCount();
@@ -1469,9 +1470,9 @@
       var route = R.route();
       var sort = "";
       if ((route.name === "home" || route.name === "v") && route.a !== "live") {
-        sort = '<button type="button" class="btn btn-quiet top-link" data-action="video-sort">' + (R.ui.videoSort === "latest" ? "Latest" : "Unfinished") + "</button>";
+        sort = '<button type="button" class="btn btn-quiet top-link phone-defer" data-action="video-sort">' + (R.ui.videoSort === "latest" ? "Latest" : "Unfinished") + "</button>";
       }
-      return '<a class="top-link" href="#/explore">Explore</a><a class="top-link" href="#/inbox" aria-label="Inbox">Inbox' + badge + "</a>" + sort;
+      return '<a class="top-link phone-defer" href="#/explore">Explore</a><a class="top-link phone-defer" href="#/inbox" aria-label="Inbox">Inbox' + badge + "</a>" + sort;
     },
     postExtra: function (p) {
       if (!ready() || !p) return "";
