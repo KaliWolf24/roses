@@ -1,0 +1,68 @@
+name: Roses
+options:
+  bundleIdPrefix: com.rosesapp
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    PRODUCT_NAME: Roses
+    PRODUCT_BUNDLE_IDENTIFIER: com.rosesapp.roses
+    GENERATE_INFOPLIST_FILE: NO
+    INFOPLIST_FILE: Info.plist
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Apple Distribution
+    CODE_SIGN_ENTITLEMENTS: Roses.entitlements
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ENABLE_BITCODE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_MODULES: YES
+targets:
+  Roses:
+    type: application
+    platform: iOS
+    sources:
+      - path: RosesApp.swift
+      - path: RosesWebView.swift
+      - path: PrivacyInfo.xcprivacy
+      - path: Assets.xcassets
+      - path: Resources/web
+        type: folder
+        excludes:
+          - ".gitkeep"
+    preBuildScripts:
+      - name: Copy web garden
+        basedOnDependencyAnalysis: false
+        script: |
+          /bin/sh "${SRCROOT}/copy-web.sh"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rosesapp.roses
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Distribution
+        CODE_SIGN_ENTITLEMENTS: Roses.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+schemes:
+  Roses:
+    build:
+      targets:
+        Roses: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug

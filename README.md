@@ -1,2 +1,64 @@
-# roses
-Roses — lightweight social, video, live, boards, and community web platform
+# Roses
+
+Roses is a rose garden for short clips, notes, stories, boards, groups, events, pages, friends, and live rooms. The website is plain HTML, CSS, and JavaScript at the root of this repository. There is no build step and no package install. The same pages ship inside an iOS app that GitHub Actions can archive and send to App Store Connect without a Mac.
+
+## Open it on a Mac
+
+Double-click `index.html`, or from this folder run:
+
+```
+python3 -m http.server
+```
+
+Then open `http://127.0.0.1:8000`.
+
+The camera and microphone are available on `localhost` and on HTTPS. Opening the file directly still runs the garden. Go Live uses the rose studio in that case, because a `file:` page is not given the camera.
+
+## GitHub Pages
+
+Publish the repository root. There is no build command. Paths are relative (`./styles.css`, `./app.js`), so a site served at `https://<user>.github.io/roses/` keeps working. The privacy policy is `privacy.html` beside `index.html`.
+
+## The six parts
+
+1. **Home.** A vertical clip feed with For You, Following, and LIVE. Play, pause, mute, and scrub. Post a rose clip drawn in the page, or a photo or video from the device. Rose, comment, and share. Share can copy a link, repost into the feed, or pin to a board. Duet plays your side beside the original. Stitch plays their ending, then yours. Follow is a real count of follows stored in this browser.
+2. **Feed and stories.** Short notes, hashtags, replies, reposts, and longer notes. Reactions are Rose, Love, Haha, Wow, Fire, and Support. Stories sit across the top for a day.
+3. **Boards.** A masonry wall. Make a board and pin a clip, photo, or note.
+4. **Groups and events.** Browse, join, leave, and create groups. Post inside a group. RSVP Going or Interested, or create an event.
+5. **Pages and friends.** Create a page and follow it. Add a friend in this browser and remove them later.
+6. **Live rooms.** Go Live is on the header and on profiles. Starting a room asks for the camera and microphone. If you decline, or none is available, the rose studio is used and the camera stays off. The room has chat, rose bursts, a timer, and a watching count of 1, because the room is this device. Save highlight keeps a clip in your videos.
+
+## What stays on this device
+
+Notes, profiles, follows, friends, groups, events, pages, boards, reactions, and comments are in `localStorage` (`roses.garden.v1`). Photos and videos you add are in IndexedDB (`roses-media`), with images reduced before they are stored. Counts are the ones this browser has. Nothing is added to make a number look larger.
+
+The house profile `@roses` ships with a short welcome, a few rose clips, one note, one story, three groups with no members yet, and one upcoming Garden hour. Your profile starts as Gardener, `@gardener`.
+
+## Live rooms on a static host
+
+GitHub Pages, and any other static host, can run Go Live in the visitor’s own browser: camera or rose studio, chat, roses, timer, and a saved highlight. That host does not relay the camera to other people. A room that several devices watch at once needs a separate realtime media server. This project does not include one, and it does not pretend the watching count is larger than this device.
+
+## X Money and donations
+
+Edit profile to add an X Money @handle, a PayPal.me name, a Venmo username, a Chime $Cashtag, and a short note. When a profile has one of those, Donate / Support appears on that profile, on their clips, and in their live room.
+
+The window is titled Donate / Support. X Money is labeled Pay / Tip via X Money. Copy @handle copies the handle. Open X Money goes to [https://x.com/i/money](https://x.com/i/money). PayPal, Venmo, and Chime open `https://paypal.me/…`, `https://venmo.com/u/…`, and `https://www.chime.com/`.
+
+Roses does not collect card numbers, passwords, or passkeys. It does not take a payment, show a balance, hold funds, or invent donation totals, progress bars, or donor lists. The payment happens in X, PayPal, Venmo, or Chime.
+
+`support.js` holds public links for the copy of the site you publish. Leave a string empty to hide that method. The sidebar Support / Donate control uses those links when any are set. If they are all empty, it uses the support links on your own profile in this browser.
+
+On the iOS app, external support links stay hidden unless you turn on “Show external support links” in Edit profile. App Store rules may still require an Apple entitlement before a build ships with them visible. The website keeps the links visible.
+
+## Privacy
+
+[privacy.html](privacy.html) is the privacy policy for the website and the iOS app. It is also linked from the sidebar, and from the top bar on a narrow screen.
+
+## iOS, without a Mac
+
+The native app is in `ios/`. It is SwiftUI and WKWebView. It bundles these pages and serves them on `127.0.0.1` inside the phone, so they work with no outside server and the camera is allowed to start. The server accepts only loopback connections.
+
+The app asks for the camera and microphone for Go Live, opens the iOS share sheet when the page calls `window.webkit.messageHandlers.rosesShare`, and plays a haptic tap when the page calls `window.webkit.messageHandlers.rosesHaptic`. It sets `window.ROSES_IOS_APP = true` before the page scripts run.
+
+`.github/workflows/ios-app-store.yml` runs on `macos-latest` when you start it by hand or push a `v*` tag. It installs XcodeGen, copies the website into the app, signs with your Apple Distribution certificate and provisioning profile, and uploads the `.ipa` to App Store Connect for TestFlight.
+
+The steps to create the API key, the certificate, and the GitHub secrets are in [APP_STORE_SETUP.md](APP_STORE_SETUP.md).

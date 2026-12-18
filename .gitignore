@@ -1,0 +1,11 @@
+.DS_Store
+*.xcarchive
+*.ipa
+ios/build/
+ios/*.xcodeproj/
+ios/xcuserdata/
+ios/Resources/web/*
+!ios/Resources/web/.gitkeep
+DerivedData/
+Signing.xcconfig
+.idea/
