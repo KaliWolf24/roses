@@ -223,6 +223,9 @@
     document.body.classList.toggle("show-support", allowExternalSupport());
     var dark = !!(state && state.settings && state.settings.theme === "dark");
     document.body.classList.toggle("theme-dark", dark);
+    var scale = state && state.settings ? state.settings.textScale : 100;
+    document.body.classList.toggle("text-md", scale === 115);
+    document.body.classList.toggle("text-lg", scale === 130);
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) themeMeta.setAttribute("content", dark ? "#140c10" : "#fbf6f1");
   }
@@ -328,6 +331,16 @@
     data.savedLives = Array.isArray(data.savedLives) ? data.savedLives : [];
     data.modWords = Array.isArray(data.modWords) ? data.modWords : [];
     data.liveNotes = typeof data.liveNotes === "string" ? data.liveNotes : "";
+    data.followedTags = Array.isArray(data.followedTags) ? data.followedTags : [];
+    data.followedBoards = Array.isArray(data.followedBoards) ? data.followedBoards : [];
+    data.savedSearches = Array.isArray(data.savedSearches) ? data.savedSearches : [];
+    data.groupAnswers = data.groupAnswers && typeof data.groupAnswers === "object" ? data.groupAnswers : {};
+    data.transcripts = Array.isArray(data.transcripts) ? data.transcripts : [];
+    data.reminded = data.reminded && typeof data.reminded === "object" ? data.reminded : {};
+    if (data.settings.textScale !== 115 && data.settings.textScale !== 130) data.settings.textScale = 100;
+    if (typeof data.settings.quietToasts !== "boolean") data.settings.quietToasts = false;
+    if (data.settings.slowSeconds !== 5 && data.settings.slowSeconds !== 15) data.settings.slowSeconds = 0;
+    if (typeof data.settings.captions !== "boolean") data.settings.captions = false;
     if (data.profiles.me) {
       if (typeof data.profiles.me.pronouns !== "string") data.profiles.me.pronouns = "";
       if (typeof data.profiles.me.location !== "string") data.profiles.me.location = "";
@@ -626,6 +639,7 @@
     var text = document.getElementById("toast-msg");
     var undo = document.getElementById("toast-undo");
     if (!el || !text) return;
+    if (state && state.settings && state.settings.quietToasts && !keepUndo) return;
     if (!keepUndo) {
       undoFn = null;
       if (undo) undo.hidden = true;
@@ -718,6 +732,10 @@
       else if (r.name === "playlists" || r.name === "playlist") title = "Playlists";
       else if (r.name === "queue") title = "Watch later";
       else if (r.name === "settings") title = "Settings";
+      else if (r.name === "insights") title = "Insights";
+      else if (r.name === "calendar") title = "Calendar";
+      else if (r.name === "family") title = "Related clips";
+      else if (r.name === "gallery") title = "Group media";
       left = '<h1 class="top-title">' + esc(title) + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
@@ -732,6 +750,9 @@
       (onVideo ? '<button type="button" data-action="new-video">Post a video</button>' : "") +
       '<a href="#/explore">Explore</a>' +
       '<a href="#/inbox">Inbox' + badge + "</a>" +
+      '<a href="#/insights">Insights</a>' +
+      '<a href="#/calendar">Calendar</a>' +
+      '<a href="#/feed/tags">Followed tags</a>' +
       (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
       '<button type="button" data-action="open-now">Now</button>' +
       '<a href="./privacy.html">Privacy</a>' +
@@ -905,6 +926,7 @@
       '<div class="vmeta"><div class="vauthor"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="who"><a class="name" href="' + personHref(author) + '">' + esc(author.name || "Roses") + '</a><span class="at">' + kindBit + ago(v.createdAt) + "</span></span>" + follow + remove + "</div>" +
       '<h2 class="vtitle">' + esc(v.title || "Clip") + "</h2>" + resume +
       '<p class="vcap">' + linkify(v.caption || "") + "</p>" +
+      (state.settings.captions && v.caption ? '<p class="on-caption">' + esc(v.caption) + "</p>" : "") +
       '<div class="vcontrols"><button type="button" class="round-btn" data-action="play-toggle" aria-label="Play">' + icon("play") + '</button><input class="scrub" type="range" min="0" max="1000" value="350" aria-label="Clip progress"><button type="button" class="round-btn speed-btn" data-action="cycle-speed" aria-label="Playback speed">' + esc(String(state.settings.rate || 1)) + '×</button><button type="button" class="round-btn" data-action="mute-toggle" aria-pressed="' + (state.settings.muted ? "true" : "false") + '" aria-label="' + (state.settings.muted ? "Unmute" : "Mute") + '">' + icon(state.settings.muted ? "mute" : "sound") + '</button><button type="button" class="round-btn" data-action="hide-video" data-id="' + esc(v.id) + '" aria-label="Hide this clip">Hide</button></div></div>' +
       '<div class="rail">' +
         reactionControl(entity, "rail") +
@@ -1121,7 +1143,7 @@
       body += '<div class="post-body' + (p.kind === "long" ? "" : "") + '">' + linkify(p.text || "") + "</div>";
     }
     var media = "";
-    if (p.mediaId) {
+    if (p.mediaId && !(p.album && p.album.length > 1)) {
       media = '<div class="post-media">' + (p.mediaType === "video"
         ? '<video controls playsinline data-media-id="' + esc(p.mediaId) + '"></video>'
         : '<img alt="' + esc(p.alt || "") + '" data-media-id="' + esc(p.mediaId) + '">') + "</div>";
@@ -1143,7 +1165,11 @@
       (p.authorId === "me" && p.kind !== "repost" ? '<button type="button" class="btn btn-quiet" data-action="edit-post" data-id="' + esc(p.id) + '">Edit</button>' : "") +
       remove + "</footer>" +
       (replies ? '<div class="replies">' + replies + "</div>" : "") +
-      '<form class="reply-form" data-form="reply"><input type="hidden" name="replyTo" value="' + esc(p.id) + '"><input name="text" maxlength="500" aria-label="Reply" placeholder="Write a reply"><button class="btn btn-quiet" type="submit">Reply</button></form></article>';
+      (function () {
+        var custom = xcall("replyBox", p);
+        if (typeof custom === "string") return custom;
+        return '<form class="reply-form" data-form="reply"><input type="hidden" name="replyTo" value="' + esc(p.id) + '"><input name="text" maxlength="500" aria-label="Reply" placeholder="Write a reply"><button class="btn btn-quiet" type="submit">Reply</button></form>';
+      })() + "</article>";
   }
   function authorStoriesSeen(id) {
     var stories = storiesByAuthor(id);
@@ -1184,7 +1210,7 @@
     } else list = posts.map(postCard).join("");
     var tabs = '<div class="subtabs"><a class="' + (!following && !friends ? "active" : "") + '" href="#/feed">All notes</a><a class="' + (following ? "active" : "") + '" href="#/feed/following">Following</a><a class="' + (friends ? "active" : "") + '" href="#/feed/friends">Friends</a></div>';
     return '<div class="page-wrap">' + storiesBar() + tabs + (xcall("feedChrome") || "") +
-      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || state.composerDraft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><label class="check"><input type="checkbox" name="friends" value="1"> Friends</label><input name="alt" maxlength="180" placeholder="Alt text" aria-label="Alt text"><button type="button" class="btn btn-quiet" data-action="save-draft">Save draft</button><button class="btn btn-primary" type="submit">Post</button><span id="composer-count" class="meta"></span></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
+      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || state.composerDraft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><label class="check"><input type="checkbox" name="friends" value="1"> Friends</label><label class="replies-label">Replies <select name="replies" aria-label="Who can reply"><option value="all">Anyone</option><option value="friends">Friends</option><option value="off">Off</option></select></label><input name="alt" maxlength="180" placeholder="Alt text" aria-label="Alt text"><button type="button" class="btn btn-quiet" data-action="save-draft">Save draft</button><button class="btn btn-primary" type="submit">Post</button><span id="composer-count" class="meta"></span></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
       ((state.drafts && state.drafts.length) ? '<p class="hint">' + state.drafts.length + ' draft' + (state.drafts.length === 1 ? "" : "s") + ' in <a href="#/library">Library</a>.</p>' : "") +
       list + "</div>";
   }
@@ -1273,7 +1299,7 @@
     var yours = joined.length ? '<h3 class="section-label">Your groups</h3><div class="cards">' + joined.map(groupCardHTML).join("") + "</div>" : "";
     var discover = rest.length ? '<h3 class="section-label">Discover</h3><div class="cards">' + rest.map(groupCardHTML).join("") + "</div>" : "";
     var empty = !groups.length ? '<p class="empty">No groups match.</p>' : "";
-    return '<div class="wide-wrap"><div class="subtabs"><a class="active" href="#/groups">Groups</a><a href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Groups</h2><button type="button" class="btn btn-primary" data-action="new-group">New group</button></div>' + yours + discover + empty + "</div>";
+    return '<div class="wide-wrap"><div class="subtabs"><a class="active" href="#/groups">Groups</a><a href="#/groups/events">Events</a><a href="#/calendar">Calendar</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Groups</h2><button type="button" class="btn btn-primary" data-action="new-group">New group</button></div>' + yours + discover + empty + "</div>";
   }
   function eventsHTML() {
     var events = state.events.filter(function (ev) { return textHas(ui.q, ev.name + " " + (ev.details || "") + " " + (ev.where || "")); }).sort(function (a, b) { return a.when - b.when; });
@@ -1284,9 +1310,9 @@
       var del = ev.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-event" data-id="' + esc(ev.id) + '">Remove</button>' : "";
       var evGroup = ev.groupId ? findGroup(ev.groupId) : null;
       var evExtra = (ev.live ? '<p class="meta">Live</p>' : "") + (evGroup ? '<p class="meta"><a href="#/group/' + esc(evGroup.id) + '">' + esc(evGroup.name) + "</a></p>" : "");
-      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + "</p>" + evExtra + '<p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + del + "</div></article>";
+      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + "</p>" + evExtra + '<p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + (xcall("eventExtra", ev) || "") + del + "</div></article>";
     }).join("");
-    return '<div class="wide-wrap"><div class="subtabs"><a href="#/groups">Groups</a><a class="active" href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Events</h2><button type="button" class="btn btn-primary" data-action="new-event">New event</button></div><div class="cards">' + cards + "</div></div>";
+    return '<div class="wide-wrap"><div class="subtabs"><a href="#/groups">Groups</a><a class="active" href="#/groups/events">Events</a><a href="#/calendar">Calendar</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Events</h2><button type="button" class="btn btn-primary" data-action="new-event">New event</button></div><div class="cards">' + cards + "</div></div>";
   }
   function groupHTML(id) {
     var g = findGroup(id);
@@ -1305,7 +1331,7 @@
       return b.createdAt - a.createdAt;
     });
     var composer = joined
-      ? '<form class="composer" data-form="group-post"><input type="hidden" name="group" value="' + esc(g.id) + '"><div style="flex:1"><label>Share with ' + esc(g.name) + '<textarea name="text" maxlength="1000" required></textarea></label><label class="check"><input type="checkbox" name="share" value="1"> Also show on your feed</label><label class="check"><input type="checkbox" name="announce" value="1"> Announcement</label><label class="check"><input type="checkbox" name="question" value="1"> Question</label><button class="btn btn-primary" type="submit">Post</button></div></form>'
+      ? '<form class="composer" data-form="group-post"><input type="hidden" name="group" value="' + esc(g.id) + '"><div style="flex:1"><label>Share with ' + esc(g.name) + '<textarea name="text" maxlength="1000" required></textarea></label><label class="check"><input type="checkbox" name="share" value="1"> Also show on your feed</label><label class="check"><input type="checkbox" name="announce" value="1"> Announcement</label><label class="check"><input type="checkbox" name="question" value="1"> Question</label><label class="check"><input type="checkbox" name="resource" value="1"> Resource</label><button class="btn btn-primary" type="submit">Post</button></div></form>'
       : '<p class="hint">Join this group to post.</p>';
     var rulesBtn = g.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="edit-rules" data-id="' + esc(g.id) + '">Edit rules</button>' : "";
     var del = g.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-group" data-id="' + esc(g.id) + '">Delete group</button>' : "";
@@ -1597,7 +1623,7 @@
     var notes = state.posts.filter(function (p) { return !p.replyTo && ((p.tags || []).indexOf(tag) >= 0 || String(p.text || "").toLowerCase().indexOf("#" + tag) >= 0); });
     var clipBits = clips.map(function (v) { return '<a class="search-row" href="#/v/' + esc(v.id) + '"><strong>' + esc(v.title || "Clip") + "</strong><span>" + esc(v.caption || "") + "</span></a>"; }).join("");
     var noteBits = notes.map(function (p) { return '<a class="search-row" href="#/p/' + esc(p.id) + '"><strong>' + esc((p.text || "").slice(0, 120)) + "</strong></a>"; }).join("");
-    return '<div class="page-wrap"><h2 class="section-label">#' + esc(tag) + "</h2><p class=\"hint\">Clips and notes on this device that use this tag.</p>" +
+    return '<div class="page-wrap"><h2 class="section-label">#' + esc(tag) + "</h2><p class=\"hint\">Clips and notes on this device that use this tag.</p><div class=\"row\">" + (xcall("tagTools", tag) || "") + "</div>" +
       (clipBits ? "<h3>Clips</h3>" + clipBits : "") + (noteBits ? "<h3>Notes</h3>" + noteBits : "") +
       (!clipBits && !noteBits ? '<div class="empty-state"><h2>No clips or notes use that tag yet.</h2></div>' : "") + "</div>";
   }
@@ -1617,7 +1643,7 @@
       var v = videoById(item.id);
       if (!v) return "";
       var pct = Math.round((item.progress || 0) * 100);
-      return '<a class="search-row" href="#/v/' + esc(v.id) + '"><strong>' + esc(v.title || "Clip") + "</strong><span>" + pct + "% watched · " + esc(ago(item.at)) + "</span></a>";
+      return '<div class="search-row"><a href="#/v/' + esc(v.id) + '"><strong>' + esc(v.title || "Clip") + "</strong><span>" + pct + "% watched · " + esc(ago(item.at)) + '</span></a><button type="button" class="btn btn-quiet" data-action="drop-history" data-id="' + esc(item.id) + '">Remove</button></div>';
     }).join("");
     var highlightBits = (state.highlights || []).map(function (item) {
       return '<article class="card"><strong>' + esc((profile(item.authorId) || {}).name || "Story") + "</strong><p>" + esc(item.text || "Highlight") + '</p><p class="meta">Kept ' + esc(ago(item.keptAt || item.createdAt)) + '</p><div class="row"><button type="button" class="btn btn-quiet" data-action="highlight-open" data-id="' + esc(item.id) + '">Open</button><button type="button" class="btn btn-quiet" data-action="drop-highlight" data-id="' + esc(item.id) + '">Remove</button></div></article>';
@@ -1977,6 +2003,10 @@
     else if (r.name === "lists" || r.name === "list") document.title = "Lists · Roses";
     else if (r.name === "playlists" || r.name === "playlist" || r.name === "queue") document.title = "Watch · Roses";
     else if (r.name === "settings") document.title = "Settings · Roses";
+    else if (r.name === "insights") document.title = "Insights · Roses";
+    else if (r.name === "calendar") document.title = "Calendar · Roses";
+    else if (r.name === "family") document.title = "Related · Roses";
+    else if (r.name === "gallery") document.title = "Group media · Roses";
     maybeOpenRoutedWatch();
   }
   function goHome() {
@@ -2633,6 +2663,7 @@
         startedAt: ending.startedAt,
         roses: ending.roses || 0,
         chat: (ending.chat || []).length,
+        lines: (ending.chat || []).map(function (line) { return { name: line.name || "", text: line.text || "", at: line.at || 0 }; }),
         viewers: ending.viewers || 0,
         peak: ending.peak || ending.viewers || 0,
         topic: ending.topic || ""
@@ -3307,8 +3338,10 @@
           mediaType: media ? media.type : "",
           alt: (data.alt || "").trim().slice(0, 180),
           audience: friendsOn ? "friends" : "all",
+          replyMode: data.replies === "friends" || data.replies === "off" ? data.replies : "all",
           createdAt: Date.now()
         });
+        xcall("decoratePost", { data: data, form: form, post: state.posts[0] });
         ui.draft = "";
         state.composerDraft = "";
         save();
@@ -3325,6 +3358,12 @@
     if (kind === "reply") {
       var reply = (data.text || "").trim();
       if (!reply) return;
+      var replyParent = postById(data.replyTo);
+      if (replyParent && replyParent.replyMode === "off") { toast("Replies are off on that note."); return; }
+      if (replyParent && replyParent.replyMode === "friends" && replyParent.authorId !== "me" && (state.friendIds || []).indexOf(replyParent.authorId) < 0 && state.follows.indexOf(replyParent.authorId) < 0) {
+        toast("Replies on that note are limited to friends saved here.");
+        return;
+      }
       state.posts.push({ id: uid("p"), authorId: "me", replyTo: data.replyTo, kind: "reply", text: reply, tags: parseTags(reply), createdAt: Date.now() });
       save();
       fillView({ keepScroll: true });
@@ -3356,6 +3395,11 @@
       if (!edited || edited.authorId !== "me") return;
       var nextText = (data.text || "").trim();
       if (!nextText) { toast("The note needs text."); return; }
+      if (edited.text !== nextText) {
+        edited.history = edited.history || [];
+        edited.history.push({ text: edited.text, at: Date.now() });
+        if (edited.history.length > 20) edited.history.shift();
+      }
       edited.text = nextText.slice(0, 4000);
       edited.tags = parseTags(edited.text);
       edited.editedAt = Date.now();
@@ -3392,6 +3436,7 @@
         at: Date.now(),
         from: "me"
       };
+      if (xcall("allowSend") === false) return;
       if (pushChat(item) === false) {
         form.reset();
         return;
@@ -3461,7 +3506,7 @@
       if (!gt) return;
       state.posts.unshift({
         id: uid("p"), authorId: "me", groupId: g.id, shareToFeed: data.share === "1" || !!(form.querySelector('[name="share"]') && form.querySelector('[name="share"]').checked),
-        kind: "note", text: gt, tags: parseTags(gt), announcement: !!(form.querySelector('[name="announce"]') && form.querySelector('[name="announce"]').checked), question: !!(form.querySelector('[name="question"]') && form.querySelector('[name="question"]').checked), topicId: ui.groupTopic || "", createdAt: Date.now()
+        kind: "note", text: gt, tags: parseTags(gt), announcement: !!(form.querySelector('[name="announce"]') && form.querySelector('[name="announce"]').checked), question: !!(form.querySelector('[name="question"]') && form.querySelector('[name="question"]').checked), resource: !!(form.querySelector('[name="resource"]') && form.querySelector('[name="resource"]').checked), topicId: ui.groupTopic || "", createdAt: Date.now()
       });
       save();
       toast("Posted in " + g.name);
@@ -4383,6 +4428,11 @@
         ui.story.paused = false;
         ui.story.t0 = performance.now() - (ui.story.elapsed || 0);
         if (motionOK()) ui.story.raf = requestAnimationFrame(storyTick);
+      },
+      prepareFile: prepareFile,
+      storeBlob: function (blob) {
+        var id = uid("media");
+        return idbPut(id, blob).then(function () { return id; });
       }
     };
   }
