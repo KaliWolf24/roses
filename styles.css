@@ -751,8 +751,26 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   text-decoration: none;
   min-height: 160px;
 }
-.live-card .pad { padding: 14px 14px 14px 0; }
-.live-card h3 { margin: 8px 0; font-family: var(--serif); }
+button.live-card {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.live-card-face {
+  display: grid;
+  place-items: center;
+  background: #2a1218;
+  min-height: 160px;
+}
+.live-card-face .avatar-svg { width: 72px; height: 72px; border-radius: 18px; }
+.live-card .pad { display: block; padding: 14px 14px 14px 0; }
+.live-card h3, .live-card .live-title { display: block; margin: 8px 0; font-family: var(--serif); font-size: 22px; font-weight: 600; }
+.live-card .live-who, .live-card .live-stat { display: block; }
+.live-card .live-who { margin: 0 0 6px; color: rgba(255, 255, 255, 0.82); font-size: 14px; }
+.live-dir-note { padding: 0 16px 16px; }
+#live-who { font-weight: 700; }
 
 .modal-back {
   position: fixed;
@@ -883,6 +901,8 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   background: rgba(0,0,0,0.35);
   display: inline-block;
   width: fit-content;
+  max-width: min(640px, calc(100% - 8px));
+  white-space: normal;
   padding: 4px 8px;
   border-radius: 999px;
 }
