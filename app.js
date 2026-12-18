@@ -2,9 +2,9 @@
 (function () {
   "use strict";
 
-  var KEY = "roses.garden.v1";
+  var KEY = "roses.app.v1";
   var Clips = window.RosesClips || {
-    CLIPS: [{ id: "bloom", title: "Bloom" }],
+    CLIPS: [{ id: "beats", title: "Late-night 808s" }],
     drawClipFrame: function () {},
     drawStudio: function () {},
     drawImageFrame: function () {}
@@ -13,19 +13,19 @@
   var ACCENTS = {
     crimson: { a: "#8e2f45", b: "#f3c1cb", c: "#5c1a2c" },
     blush: { a: "#c45b6e", b: "#f8e0e4", c: "#7a3040" },
-    sage: { a: "#3e5c48", b: "#d5e4d6", c: "#1e3326" },
+    neon: { a: "#5b2bd6", b: "#d9ccff", c: "#2a1166" },
     wine: { a: "#6d2140", b: "#e7c3cf", c: "#3d1022" },
     gold: { a: "#8a5a2a", b: "#f3e1c2", c: "#4a2e12" },
     dusk: { a: "#5c4a6e", b: "#e4d8ef", c: "#2c2238" }
   };
-  var ACCENT_IDS = ["crimson", "blush", "sage", "wine", "gold", "dusk"];
+  var ACCENT_IDS = ["crimson", "blush", "neon", "wine", "gold", "dusk"];
   var REACTIONS = [
     { id: "rose", label: "Rose", icon: "rose" },
     { id: "love", label: "Love", icon: "heart" },
     { id: "haha", label: "Haha", icon: "smile" },
     { id: "wow", label: "Wow", icon: "wow" },
     { id: "fire", label: "Fire", icon: "fire" },
-    { id: "support", label: "Support", icon: "sprout" }
+    { id: "support", label: "Support", icon: "gift" }
   ];
   var NAV = [
     { href: "#/home", id: "home", label: "Home", icon: "home" },
@@ -57,7 +57,7 @@
     smile: '<circle cx="12" cy="12" r="8"/><path d="M8.5 13.5a4 4 0 0 0 7 0"/><path d="M9 10h.01M15 10h.01"/>',
     wow: '<path d="M12 3.5 13.8 8h4.7l-3.8 2.8 1.5 4.7L12 13.2 7.8 15.5 9.3 10.8 5.5 8h4.7z"/>',
     fire: '<path d="M12 3s2 3.2 2 5.2c0 1-.5 1.7-1.1 2.2.8.3 2.1 1.3 2.1 3.1A3 3 0 1 1 9 13.2C9.8 12.2 10.2 11.4 10.2 10.6 10.2 9.4 9.6 8.2 9 7.2 9.4 6 10.2 4.6 12 3z"/>',
-    sprout: '<path d="M12 21V10"/><path d="M12 12c0-4 3.5-6 7-6-1 4-3 6-7 6z"/><path d="M12 14c0-3-3-5-6-5 1 3.5 3 5 6 5z"/>',
+    gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M4 13h16M12 9v11"/><path d="M12 9c-1.5-4-6-4-6-1.5C6 9 9.5 9 12 9zm0 0c1.5-4 6-4 6-1.5C18 9 14.5 9 12 9z"/>',
     more: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>',
     rose: ""
   };
@@ -131,7 +131,7 @@
   }
   function icon(name) {
     if (name === "rose") {
-      return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="2.1"/><ellipse cx="12" cy="7.1" rx="2.2" ry="3.1"/><ellipse cx="16.5" cy="9.4" rx="2.2" ry="3.1" transform="rotate(60 16.5 9.4)"/><ellipse cx="16.3" cy="14.7" rx="2.2" ry="3.1" transform="rotate(120 16.3 14.7)"/><ellipse cx="12" cy="16.9" rx="2.2" ry="3.1"/><ellipse cx="7.7" cy="14.7" rx="2.2" ry="3.1" transform="rotate(60 7.7 14.7)"/><ellipse cx="7.5" cy="9.4" rx="2.2" ry="3.1" transform="rotate(120 7.5 9.4)"/></g></svg>';
+      return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>';
     }
     var body = ICONS[name] || ICONS.plus;
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + "</svg>";
@@ -139,16 +139,16 @@
   function avatarSVG(person, size) {
     var accent = ACCENTS[(person && person.accent) || "crimson"] || ACCENTS.crimson;
     var n = person && typeof person.avatar === "number" ? person.avatar : 0;
-    var petals = "";
-    var count = 5 + (n % 3);
+    var bars = "";
+    var count = 5;
+    var heights = [10, 18, 26, 16, 22, 12, 20];
     var i;
     for (i = 0; i < count; i++) {
-      var a = (i / count) * Math.PI * 2 + n;
-      var cx = 20 + Math.cos(a) * (6 + (n % 2));
-      var cy = 20 + Math.sin(a) * (5 + (n % 3));
-      petals += '<ellipse cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" rx="6" ry="3.4" transform="rotate(' + Math.round((a * 180) / Math.PI) + " " + cx.toFixed(1) + " " + cy.toFixed(1) + ')" fill="' + accent.b + '"/>';
+      var bh = heights[(i + n) % heights.length];
+      var x = 6 + i * 6;
+      bars += '<rect x="' + x + '" y="' + (20 - bh / 2).toFixed(1) + '" width="3.4" height="' + bh + '" rx="1.7" fill="' + accent.b + '"/>';
     }
-    return '<svg class="avatar-svg" viewBox="0 0 40 40" width="' + (size || 40) + '" height="' + (size || 40) + '" aria-hidden="true"><rect width="40" height="40" fill="' + accent.a + '"/>' + petals + '<circle cx="20" cy="20" r="4" fill="' + accent.c + '"/></svg>';
+    return '<svg class="avatar-svg" viewBox="0 0 40 40" width="' + (size || 40) + '" height="' + (size || 40) + '" aria-hidden="true"><rect width="40" height="40" fill="' + accent.a + '"/>' + bars + "</svg>";
   }
   function linkify(text) {
     return esc(text).replace(/#([A-Za-z0-9_]+)/g, function (_, tag) {
@@ -189,38 +189,38 @@
   function readStore() {
     try { return localStorage.getItem(KEY); } catch (e) { return null; }
   }
-  function seed() {
+  function initialState() {
     var now = Date.now();
     return {
       version: 1,
       settings: { muted: true, showExternalSupport: false },
       profiles: {
-        me: { id: "me", name: "Gardener", handle: "gardener", bio: "", accent: "crimson", avatar: 0, kind: "self", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" },
-        roses: { id: "roses", name: "Roses", handle: "roses", bio: "A garden for short films, notes, boards, and the people you care about.", accent: "crimson", avatar: 1, kind: "house", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" }
+        me: { id: "me", name: "Creator", handle: "creator", bio: "", accent: "crimson", avatar: 0, kind: "self", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" },
+        roses: { id: "roses", name: "Roses", handle: "roses", bio: "Short-form video, live streams, notes, boards, and creators you follow.", accent: "crimson", avatar: 1, kind: "house", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" }
       },
       follows: [],
       friendIds: [],
       pageFollows: [],
       videos: [
-        { id: "v-welcome", authorId: "roses", kind: "clip", clip: "bloom", title: "Welcome to Roses", caption: "A short garden, ready when you are. #garden", tags: ["garden"], createdAt: now, duration: 12 },
-        { id: "v-rose", authorId: "roses", kind: "clip", clip: "drift", title: "Give a rose", caption: "A rose is a quiet way to say you were here. #garden", tags: ["garden"], createdAt: now - 1000, duration: 12 },
-        { id: "v-boards", authorId: "roses", kind: "clip", clip: "evening", title: "Open a board", caption: "Pin the clips and notes you want to keep. #boards", tags: ["boards"], createdAt: now - 2000, duration: 12 },
-        { id: "v-live", authorId: "roses", kind: "clip", clip: "dew", title: "When you go live", caption: "Your camera stays on this device. The rose studio is here if you would rather not use one. #live", tags: ["live"], createdAt: now - 3000, duration: 12 }
+        { id: "v-welcome", authorId: "roses", kind: "clip", clip: "beats", title: "Welcome to Roses", caption: "Short videos, live streams, notes, boards, and groups, all in one app. #roses", tags: ["roses"], createdAt: now, duration: 12 },
+        { id: "v-rose", authorId: "roses", kind: "clip", clip: "gaming", title: "Duet and stitch", caption: "Put your clip side by side with another, or add your ending to theirs. #gaming", tags: ["gaming"], createdAt: now - 1000, duration: 12 },
+        { id: "v-boards", authorId: "roses", kind: "clip", clip: "print", title: "Open a board", caption: "Pin the clips and notes you want to keep. #3dprinting", tags: ["3dprinting"], createdAt: now - 2000, duration: 12 },
+        { id: "v-live", authorId: "roses", kind: "clip", clip: "studio", title: "When you go live", caption: "Your camera stays on this device. The Roses Live Studio is here if you would rather not use one. #live", tags: ["live"], createdAt: now - 3000, duration: 12 }
       ],
       posts: [
-        { id: "p-welcome", authorId: "roses", kind: "note", text: "Welcome to Roses. This garden lives in your browser: short clips, notes, stories, boards, groups, and live rooms. #garden", tags: ["garden"], createdAt: now }
+        { id: "p-welcome", authorId: "roses", kind: "note", text: "Welcome to Roses. Short videos, live rooms, notes, stories, boards, and groups, saved right in your browser. #roses", tags: ["roses"], createdAt: now }
       ],
       stories: [
-        { id: "s-welcome", authorId: "roses", text: "The garden is open today.", bg: "crimson", createdAt: now }
+        { id: "s-welcome", authorId: "roses", text: "Roses Live is ready when you are.", bg: "crimson", createdAt: now }
       ],
       groups: [
-        { id: "g-garden", name: "Rose Garden", description: "Quiet conversation for people who love growing things.", accent: "crimson", createdBy: "roses", createdAt: now },
-        { id: "g-night", name: "Night Bloom", description: "Evening notes, poems, and late thoughts.", accent: "wine", createdBy: "roses", createdAt: now },
-        { id: "g-cuttings", name: "Cuttings", description: "Trade practical tips for tending roses and other plants.", accent: "sage", createdBy: "roses", createdAt: now }
+        { id: "g-beats", name: "Beat Makers", description: "Share beats, 808s, and studio sessions.", accent: "crimson", createdBy: "roses", createdAt: now },
+        { id: "g-night", name: "Late Night Gaming", description: "Clips, loadouts, and open-world runs.", accent: "wine", createdBy: "roses", createdAt: now },
+        { id: "g-prints", name: "3D Print Lab", description: "Timelapses, printer setups, and print tips.", accent: "neon", createdBy: "roses", createdAt: now }
       ],
       groupMembers: {},
       events: [
-        { id: "e-garden-hour", name: "Garden hour", details: "An hour to share what is blooming.", where: "Wherever you are", when: nextSundayAtTen(), createdBy: "roses", createdAt: now }
+        { id: "e-creator-qa", name: "Creator Q&A live", details: "A live Q&A for creators to share setups, clips, and streaming tips.", where: "Wherever you are", when: nextSundayAtTen(), createdBy: "roses", createdAt: now }
       ],
       rsvps: {},
       pages: [],
@@ -254,13 +254,13 @@
   }
   function load() {
     var raw = readStore();
-    if (!raw) return seed();
+    if (!raw) return initialState();
     try {
       var data = JSON.parse(raw);
-      if (!data || data.version !== 1 || !data.profiles || !data.profiles.me) return seed();
+      if (!data || data.version !== 1 || !data.profiles || !data.profiles.me) return initialState();
       return hydrate(data);
     } catch (e) {
-      return seed();
+      return initialState();
     }
   }
   function save() {
@@ -418,7 +418,7 @@
   }
   function personLink(p) {
     if (!p) return "Someone";
-    return '<a href="' + personHref(p) + '">' + esc(p.name || "Gardener") + "</a>";
+    return '<a href="' + personHref(p) + '">' + esc(p.name || "Creator") + "</a>";
   }
   function activeStories() {
     var now = Date.now();
@@ -546,12 +546,12 @@
     document.getElementById("app").innerHTML =
       '<div class="app">' +
         '<aside class="sidebar">' +
-          '<a class="brand" href="#/home"><span class="brand-mark">' + icon("rose") + '</span><span><strong>Roses</strong><em>Your garden</em></span></a>' +
+          '<a class="brand" href="#/home"><span class="brand-mark">' + icon("rose") + '</span><span><strong>Roses</strong><em>Video · Live · Social</em></span></a>' +
           '<nav class="nav" aria-label="Primary">' + links + "</nav>" +
           '<div class="side-foot">' +
             '<button type="button" class="support-nav" data-action="support-open" data-who="site" data-external-support="1">Support / Donate</button>' +
             '<a class="quiet-link" href="./privacy.html">Privacy</a>' +
-            '<a class="me-card" href="#/profile"><span class="avatar" id="side-avatar"></span><span><strong id="side-name">Gardener</strong><span id="side-handle">@gardener</span></span></a>' +
+            '<a class="me-card" href="#/profile"><span class="avatar" id="side-avatar"></span><span><strong id="side-name">Creator</strong><span id="side-handle">@creator</span></span></a>' +
           "</div>" +
         "</aside>" +
         '<div class="main"><header class="topbar" id="topbar"></header><div id="view" tabindex="-1"></div></div>' +
@@ -578,8 +578,8 @@
     var nameEl = document.getElementById("side-name");
     var handleEl = document.getElementById("side-handle");
     var av = document.getElementById("side-avatar");
-    if (nameEl) nameEl.textContent = me.name || "Gardener";
-    if (handleEl) handleEl.textContent = "@" + (me.handle || "gardener");
+    if (nameEl) nameEl.textContent = me.name || "Creator";
+    if (handleEl) handleEl.textContent = "@" + (me.handle || "creator");
     if (av) av.innerHTML = avatarSVG(me, 42);
   }
   function fillTopbar() {
@@ -601,7 +601,7 @@
       left = '<h1 class="top-title">' + title + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
-    var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search the garden" placeholder="Search the garden"></label>';
+    var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search Roses" placeholder="Search clips, creators, tags"></label>';
     var postBtn = (r.name === "home" || r.name === "v") ? '<button type="button" class="btn btn-quiet" data-action="new-video">Post</button>' : "";
     document.getElementById("topbar").innerHTML = left + search + '<span class="spacer"></span>' + postBtn +
       '<span class="mobile-tools"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
@@ -640,7 +640,7 @@
     return { clip: v.clip || "", mediaId: v.mediaId || "", mediaType: v.mediaType || "" };
   }
   function responseSource(v) {
-    return { clip: v.responseClip || "drift", mediaId: v.responseMediaId || "", mediaType: v.responseMediaType || "" };
+    return { clip: v.responseClip || "gaming", mediaId: v.responseMediaId || "", mediaType: v.responseMediaType || "" };
   }
   function videoMediaHTML(v) {
     if (v.kind === "duet") {
@@ -673,7 +673,7 @@
     var person = who === "site" ? null : (who === "me" ? getMe() : profile(who));
     if (who !== "site" && !hasSupport(person)) return "";
     if (who === "site" && !hasSupport(window.ROSES_SITE_SUPPORT || {}) && !hasSupport(getMe())) return "";
-    return '<button type="button" class="rail-btn" data-action="support-open" data-who="' + esc(who) + '" data-external-support="1" aria-label="Donate or support">' + icon("sprout") + "<span>" + esc(label || "Support") + "</span></button>";
+    return '<button type="button" class="rail-btn" data-action="support-open" data-who="' + esc(who) + '" data-external-support="1" aria-label="Donate or support">' + icon("gift") + "<span>" + esc(label || "Support") + "</span></button>";
   }
   function videoCard(v) {
     var author = profile(v.authorId) || getMe();
@@ -688,7 +688,7 @@
     var commentN = commentCount(entity);
     var support = "";
     if (allowExternalSupport() && hasSupport(author)) {
-      support = '<button type="button" class="rail-btn" data-action="support-open" data-who="' + esc(author.id) + '" data-external-support="1" aria-label="Donate or support">' + icon("sprout") + "<span>Support</span></button>";
+      support = '<button type="button" class="rail-btn" data-action="support-open" data-who="' + esc(author.id) + '" data-external-support="1" aria-label="Donate or support">' + icon("gift") + "<span>Support</span></button>";
     }
     return '<article class="vcard" data-video="' + esc(v.id) + '" aria-label="Clip by ' + esc(author.name || "Roses") + '">' +
       videoMediaHTML(v) +
@@ -712,17 +712,17 @@
       if (!liveSession) {
         return '<div class="page-wrap"><div class="empty-state"><h2>No room is live in this browser.</h2><p>Go Live starts a room here. It stays on this device.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
       }
-      return '<div class="live-list"><button type="button" class="live-card" data-action="resume-live"><canvas data-still="bloom" width="240" height="320"></canvas><div class="pad"><span class="badge"><span class="live-dot"></span> LIVE</span><h3>' + esc(liveSession.title || "Garden live") + '</h3><p data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + '</p><p>1 watching</p></div></button></div>';
+      return '<div class="live-list"><button type="button" class="live-card" data-action="resume-live"><canvas data-still="beats" width="240" height="320"></canvas><div class="pad"><span class="badge"><span class="live-dot"></span> LIVE</span><h3>' + esc(liveSession.title || "Roses live") + '</h3><p data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + '</p><p>1 watching</p></div></button></div>';
     }
     var list = visibleVideos();
     if (!list.length && homeTab() === "following") {
       var followingRoses = state.follows.indexOf("roses") >= 0;
-      return '<div class="page-wrap"><div class="empty-state"><h2>Your Following garden is quiet.</h2><p>Follow a creator to see their clips here.</p>' +
+      return '<div class="page-wrap"><div class="empty-state"><h2>Your Following feed is quiet.</h2><p>Follow a creator to see their clips here.</p>' +
         (followingRoses ? "" : '<button type="button" class="btn btn-primary" data-action="follow" data-id="roses" data-follow="roses">Follow Roses</button>') +
         "</div></div>";
     }
     if (!list.length) {
-      return '<div class="page-wrap"><div class="empty-state"><h2>Nothing in the garden matches that search.</h2><button type="button" class="btn btn-quiet" data-action="clear-search">Clear search</button></div></div>';
+      return '<div class="page-wrap"><div class="empty-state"><h2>Nothing on Roses matches that search.</h2><button type="button" class="btn btn-quiet" data-action="clear-search">Clear search</button></div></div>';
     }
     return '<div class="stage">' + list.map(videoCard).join("") + "</div>";
   }
@@ -751,15 +751,15 @@
   function postAuthorView(p) {
     if (p.pageId) {
       var page = findPage(p.pageId);
-      if (page) return { name: page.name, href: "#/page/" + page.id, avatar: avatarSVG({ accent: page.accent || "sage", avatar: 2 }, 40), handle: page.handle };
+      if (page) return { name: page.name, href: "#/page/" + page.id, avatar: avatarSVG({ accent: page.accent || "neon", avatar: 2 }, 40), handle: page.handle };
     }
     var person = profile(p.authorId) || getMe();
-    return { name: person.name || "Gardener", href: personHref(person), avatar: avatarSVG(person, 40), handle: person.handle };
+    return { name: person.name || "Creator", href: personHref(person), avatar: avatarSVG(person, 40), handle: person.handle };
   }
   function miniVideo(id) {
     var v = videoById(id);
-    if (!v) return '<p class="meta">This clip is no longer in the garden.</p>';
-    return '<a class="repost-embed" href="#/v/' + esc(v.id) + '"><canvas data-still="' + esc(v.clip || "bloom") + '" width="120" height="160"></canvas><span><strong>' + esc(v.title || "Clip") + "</strong><br><span class=\"meta\">" + esc(v.caption || "") + "</span></span></a>";
+    if (!v) return '<p class="meta">This clip is no longer on Roses.</p>';
+    return '<a class="repost-embed" href="#/v/' + esc(v.id) + '"><canvas data-still="' + esc(v.clip || "beats") + '" width="120" height="160"></canvas><span><strong>' + esc(v.title || "Clip") + "</strong><br><span class=\"meta\">" + esc(v.caption || "") + "</span></span></a>";
   }
   function postCard(p) {
     var author = postAuthorView(p);
@@ -771,7 +771,7 @@
       if (p.repostKind === "video") body += miniVideo(p.repostOf);
       else {
         var orig = postById(p.repostOf);
-        body += orig ? '<div class="repost-embed"><span><strong>' + esc(postAuthorView(orig).name) + "</strong><br>" + linkify(orig.text || "") + "</span></div>" : '<p class="meta">This note is no longer in the garden.</p>';
+        body += orig ? '<div class="repost-embed"><span><strong>' + esc(postAuthorView(orig).name) + "</strong><br>" + linkify(orig.text || "") + "</span></div>" : '<p class="meta">This note is no longer on Roses.</p>';
       }
     } else {
       body += '<div class="post-body' + (p.kind === "long" ? "" : "") + '">' + linkify(p.text || "") + "</div>";
@@ -816,12 +816,12 @@
     var posts = feedPosts();
     var list = posts.length ? posts.map(postCard).join("") : '<div class="empty-state"><h2>No notes match.</h2><p>Write the first line, or clear the search.</p></div>';
     return '<div class="page-wrap">' + storiesBar() +
-      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s growing?">' + esc(ui.draft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><button class="btn btn-primary" type="submit">Post</button></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
+      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><button class="btn btn-primary" type="submit">Post</button></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
       list + "</div>";
   }
 
   function stillCanvas(clip, className) {
-    return '<canvas class="' + (className || "") + '" data-still="' + esc(clip || "bloom") + '" width="360" height="480"></canvas>';
+    return '<canvas class="' + (className || "") + '" data-still="' + esc(clip || "beats") + '" width="360" height="480"></canvas>';
   }
   function pinTile(entry, index, boardMode) {
     var cls = index % 3 === 1 ? "tall" : (index % 3 === 2 ? "wide" : "");
@@ -835,7 +835,7 @@
       href = "#/v/" + v.id;
       caption = v.title || v.caption || "Clip";
       if (v.mediaType === "image" && v.mediaId) visual = '<img alt="" data-media-id="' + esc(v.mediaId) + '">';
-      else visual = stillCanvas(v.clip || v.responseClip || "bloom");
+      else visual = stillCanvas(v.clip || v.responseClip || "beats");
       var id = v.id;
       var saved = isSaved("video", id);
       return '<article class="pin ' + cls + '"><a href="' + href + '">' + visual + "<p>" + esc(caption) + '</p></a><button type="button" class="pin-btn" data-action="pin" data-kind="video" data-id="' + esc(id) + '">' + (saved ? "Pinned" : "Pin") + "</button>" +
@@ -846,7 +846,7 @@
     if (!post) return "";
     href = "#/p/" + post.id;
     caption = (post.text || "Note").slice(0, 140);
-    visual = post.mediaId && post.mediaType !== "video" ? '<img alt="" data-media-id="' + esc(post.mediaId) + '">' : stillCanvas("evening");
+    visual = post.mediaId && post.mediaType !== "video" ? '<img alt="" data-media-id="' + esc(post.mediaId) + '">' : stillCanvas("studio");
     return '<article class="pin ' + cls + '"><a href="' + href + '">' + visual + "<p>" + esc(caption) + '</p></a><button type="button" class="pin-btn" data-action="pin" data-kind="post" data-id="' + esc(post.id) + '">' + (isSaved("post", post.id) ? "Pinned" : "Pin") + "</button>" +
       (boardMode ? '<button type="button" class="pin-btn" style="top:auto;bottom:8px" data-action="unpin" data-id="' + esc(entry.pinId) + '">Remove</button>' : "") +
       "</article>";
@@ -902,7 +902,7 @@
   }
   function groupHTML(id) {
     var g = findGroup(id);
-    if (!g) return '<div class="page-wrap"><div class="empty-state"><h2>That group is not in this garden.</h2><a class="btn btn-quiet" href="#/groups">Back to groups</a></div></div>';
+    if (!g) return '<div class="page-wrap"><div class="empty-state"><h2>That group is not on Roses.</h2><a class="btn btn-quiet" href="#/groups">Back to groups</a></div></div>';
     var joined = isMember(g.id);
     var n = memberCount(g.id);
     var posts = state.posts.filter(function (p) { return p.groupId === g.id && !p.replyTo; }).sort(byNewest);
@@ -920,12 +920,12 @@
       return '<article class="page-card"><h3><a href="#/page/' + esc(p.id) + '">' + esc(p.name) + "</a></h3><p class=\"meta\">@" + esc(p.handle) + " · " + esc(p.category || "Page") + "</p><p>" + esc(p.about || "") + '</p><p class="meta">' + pageFollowerCount(p.id) + (pageFollowerCount(p.id) === 1 ? " follower" : " followers") + '</p><button type="button" class="btn ' + (on ? "btn-quiet" : "btn-primary") + '" data-action="page-follow" data-id="' + esc(p.id) + '" aria-pressed="' + on + '">' + (on ? "Following" : "Follow") + "</button></article>";
     }).join("");
     return '<div class="wide-wrap"><div class="subtabs"><a class="active" href="#/people">Pages</a><a href="#/people/friends">Friends</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Pages</h2><button type="button" class="btn btn-primary" data-action="new-page">New page</button></div>' +
-      (cards ? '<div class="cards">' + cards + "</div>" : '<div class="empty-state"><h2>No pages yet.</h2><p>Create a page for a garden, studio, or shop you look after.</p></div>') +
+      (cards ? '<div class="cards">' + cards + "</div>" : '<div class="empty-state"><h2>No pages yet.</h2><p>Create a page for your channel, studio, brand, or community.</p></div>') +
       "</div>";
   }
   function pageHTML(id) {
     var page = findPage(id);
-    if (!page) return '<div class="page-wrap"><div class="empty-state"><h2>That page is not in this garden.</h2></div></div>';
+    if (!page) return '<div class="page-wrap"><div class="empty-state"><h2>That page is not on Roses.</h2></div></div>';
     var on = state.pageFollows.indexOf(page.id) >= 0;
     var posts = state.posts.filter(function (p) { return p.pageId === page.id && !p.replyTo; }).sort(byNewest);
     var composer = page.ownerId === "me"
@@ -943,7 +943,7 @@
       return '<article class="person-card"><div class="row"><span class="avatar">' + avatarSVG(p, 40) + '</span><div><h3><a href="' + personHref(p) + '">' + esc(p.name) + "</a></h3><p class=\"meta\">@" + esc(p.handle) + '</p></div></div><div class="row"><button type="button" class="btn ' + (on ? "btn-quiet" : "btn-primary") + '" data-action="follow" data-id="' + esc(p.id) + '">' + (on ? "Following" : "Follow") + '</button><button type="button" class="btn btn-quiet" data-action="remove-friend" data-id="' + esc(p.id) + '">Remove</button></div></article>';
     }).join("");
     return '<div class="wide-wrap"><div class="subtabs"><a href="#/people">Pages</a><a class="active" href="#/people/friends">Friends</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Friends</h2><button type="button" class="btn btn-primary" data-action="new-friend">Add a friend</button></div><p class="hint">Friends you add are saved in this browser.</p>' +
-      (cards ? '<div class="cards">' + cards + "</div>" : '<div class="empty-state"><h2>No friends in this garden yet.</h2><p>Add someone you know.</p></div>') + "</div>";
+      (cards ? '<div class="cards">' + cards + "</div>" : '<div class="empty-state"><h2>No friends added yet.</h2><p>Add someone you know.</p></div>') + "</div>";
   }
 
   function profileTabHref(id, tab) {
@@ -951,14 +951,14 @@
     return "#/u/" + id + (tab === "videos" ? "" : "/" + tab);
   }
   function videoTile(v) {
-    var visual = (v.mediaType === "image" && v.mediaId) ? '<img alt="" data-media-id="' + esc(v.mediaId) + '">' : stillCanvas(v.clip || "bloom");
+    var visual = (v.mediaType === "image" && v.mediaId) ? '<img alt="" data-media-id="' + esc(v.mediaId) + '">' : stillCanvas(v.clip || "beats");
     var remove = v.authorId === "me" ? '<button type="button" class="pin-btn" data-action="delete-video" data-id="' + esc(v.id) + '">Remove</button>' : "";
     return '<a href="#/v/' + esc(v.id) + '">' + visual + "<span>" + esc(v.title || "Clip") + "</span></a>" + remove;
   }
   function profileHTML() {
     var pr = profileRoute();
     var person = profile(pr.id);
-    if (!person) return '<div class="page-wrap"><div class="empty-state"><h2>That profile is not in this garden.</h2></div></div>';
+    if (!person) return '<div class="page-wrap"><div class="empty-state"><h2>That profile is not on Roses.</h2></div></div>';
     if (pr.tab === "edit" && person.id === "me") return editorHTML();
     var tab = pr.tab || "videos";
     if (["videos", "posts", "media", "boards"].indexOf(tab) < 0) tab = "videos";
@@ -968,11 +968,11 @@
     var actions = "";
     if (person.id === "me") {
       actions = '<a class="btn btn-primary" href="#/profile/edit">Edit profile</a><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button>';
-      if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-sage" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
+      if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-neon" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
     } else {
       var on = state.follows.indexOf(person.id) >= 0;
       actions = '<button type="button" class="btn ' + (on ? "btn-quiet" : "btn-primary") + '" data-action="follow" data-id="' + esc(person.id) + '" data-follow="' + esc(person.id) + '">' + (on ? "Following" : "Follow") + "</button>";
-      if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-sage" data-action="support-open" data-who="' + esc(person.id) + '" data-external-support="1">Donate / Support</button>';
+      if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-neon" data-action="support-open" data-who="' + esc(person.id) + '" data-external-support="1">Donate / Support</button>';
     }
     var tabs = ["videos", "posts", "media", "boards"].map(function (name) {
       var label = name === "videos" ? "Videos" : name.charAt(0).toUpperCase() + name.slice(1);
@@ -990,7 +990,7 @@
       body = media.length ? '<div class="media-grid">' + media.map(function (item) {
         if (item.caption || item.kind === "clip" || item.kind === "upload" || item.kind === "highlight" || item.kind === "duet" || item.kind === "stitch" || item.title) {
           if (item.duration || item.clip || item.kind === "highlight" || item.kind === "upload" || item.kind === "duet") {
-            return '<a href="#/v/' + esc(item.id) + '">' + (item.mediaType === "video" ? stillCanvas("bloom") : '<img alt="" data-media-id="' + esc(item.mediaId) + '">') + "</a>";
+            return '<a href="#/v/' + esc(item.id) + '">' + (item.mediaType === "video" ? stillCanvas("beats") : '<img alt="" data-media-id="' + esc(item.mediaId) + '">') + "</a>";
           }
         }
         return '<a href="#/p/' + esc(item.id) + '">' + (item.mediaType === "video" ? '<video data-media-id="' + esc(item.mediaId) + '" muted></video>' : '<img alt="" data-media-id="' + esc(item.mediaId) + '">') + "</a>";
@@ -1023,7 +1023,7 @@
       }
     }
     var friendStat = person.id === "me" ? '<div><strong>' + friends + '</strong><span>Friends</span></div>' : "";
-    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Gardener") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + '</p><div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
+    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + '</p><div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
   }
   function editorHTML() {
     var me = getMe();
@@ -1121,8 +1121,8 @@
       var canvas = card.querySelector('canvas[data-pane="' + pane + '"]');
       if (!canvas) return;
       if (src.mediaType === "video") return;
-      if (src.mediaType === "image") Clips.drawImageFrame(canvas, imageCache[src.mediaId], p, src.clip || "bloom");
-      else Clips.drawClipFrame(canvas, src.clip || "bloom", p);
+      if (src.mediaType === "image") Clips.drawImageFrame(canvas, imageCache[src.mediaId], p, src.clip || "beats");
+      else Clips.drawClipFrame(canvas, src.clip || "beats", p);
     };
     api.draw = function (p) {
       api.p = p;
@@ -1226,7 +1226,7 @@
     var list = root.querySelectorAll("canvas[data-still]");
     for (var i = 0; i < list.length; i++) {
       if (list[i].width < 2) { list[i].width = 360; list[i].height = 480; }
-      Clips.drawClipFrame(list[i], list[i].getAttribute("data-still") || "bloom", 0.42);
+      Clips.drawClipFrame(list[i], list[i].getAttribute("data-still") || "beats", 0.42);
     }
   }
   function mountPlayers() {
@@ -1398,7 +1398,7 @@
   }
   function openNewVideo() {
     clearPendingFile();
-    openModal(modalWrap("New video", '<form data-form="video"><p class="hint">Choose a rose clip, or add a photo or video from this device.</p>' + clipChoices() + '<button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="video">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><label>Caption<textarea name="caption" maxlength="300"></textarea></label><button class="btn btn-primary" type="submit">Post to videos</button></form>'));
+    openModal(modalWrap("New video", '<form data-form="video"><p class="hint">Choose a built-in clip, or add a photo or video from this device.</p>' + clipChoices() + '<button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="video">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><label>Caption<textarea name="caption" maxlength="300"></textarea></label><button class="btn btn-primary" type="submit">Post to videos</button></form>'));
   }
   function openPair(kind, id) {
     var v = videoById(id);
@@ -1446,7 +1446,7 @@
     if (who === "site") {
       var site = window.ROSES_SITE_SUPPORT || {};
       if (hasSupport(site)) {
-        pack = { title: site.name || "This garden", note: site.note || "", xMoney: site.xMoney, paypal: site.paypal, venmo: site.venmo, chime: site.chime };
+        pack = { title: site.name || "Roses", note: site.note || "", xMoney: site.xMoney, paypal: site.paypal, venmo: site.venmo, chime: site.chime };
         source = "Published with this site.";
       } else if (hasSupport(getMe())) {
         var me = getMe();
@@ -1550,9 +1550,9 @@
     var root = document.getElementById("live-root");
     root.className = "live-open";
     var camNote = canUseCamera()
-      ? "If you allow it, this browser can use your camera and microphone. If you decline, or none is available, the rose studio is used instead."
-      : "This page is not allowed to open a camera. It needs localhost or HTTPS. The rose studio will be used.";
-    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' The room stays on this device.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Garden live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
+      ? "If you allow it, this browser can use your camera and microphone. If you decline, or none is available, the Roses Live Studio is used instead."
+      : "This page is not allowed to open a camera. It needs localhost or HTTPS. The Roses Live Studio will be used.";
+    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' The room stays on this device.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
   }
   function canUseCamera() {
     if (location.protocol === "file:") return false;
@@ -1570,7 +1570,7 @@
   function liveStudioHTML() {
     var support = "";
     if (allowExternalSupport() && hasSupport(getMe())) {
-      support = '<button type="button" class="btn btn-sage" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
+      support = '<button type="button" class="btn btn-neon" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
     }
     var chat = (liveSession.chat || []).map(chatItemHTML).join("");
     return '<section class="live-studio" role="dialog" aria-label="Live room"><div class="live-stage">' +
@@ -1645,7 +1645,7 @@
     if (!liveSession || liveSession !== session || session.visualReady) return;
     session.visualReady = true;
     session.mode = "canvas";
-    setLiveLabel("Rose studio is on. No camera is in use.");
+    setLiveLabel("Roses Live Studio is on. No camera is in use.");
     restartCanvasLoop();
   }
   function startClock() {
@@ -1659,7 +1659,7 @@
   }
   function startLive(title) {
     var session = {
-      title: title || "Garden live",
+      title: title || "Roses live",
       startedAt: Date.now(),
       chat: [],
       roses: 0,
@@ -1723,7 +1723,7 @@
     if (liveSession.mode === "camera" && liveSession.stream) attachCamera(liveSession.stream);
     else {
       liveSession.visualReady = true;
-      setLiveLabel("Rose studio is on. No camera is in use.");
+      setLiveLabel("Roses Live Studio is on. No camera is in use.");
       restartCanvasLoop();
     }
     syncPlayback();
@@ -1787,7 +1787,7 @@
         kind: "highlight",
         title: (liveSession && liveSession.title) || "Live highlight",
         caption: "Highlight from " + ((liveSession && liveSession.title) || "a live room"),
-        clip: "bloom",
+        clip: "beats",
         mediaId: id,
         mediaType: type,
         createdAt: Date.now(),
@@ -1892,7 +1892,7 @@
     if (story.text) inner += "<p>" + esc(story.text) + "</p>";
     document.getElementById("story-root").innerHTML =
       '<div class="story-screen" role="dialog" aria-modal="true" aria-label="Story"><div class="story-card" style="background:linear-gradient(180deg,' + accent.c + "," + accent.a + ')">' +
-      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="grow"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">' + ago(story.createdAt) + '</div></span><button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
+      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="story-who"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">' + ago(story.createdAt) + '</div></span><button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
       '<div class="story-body">' + inner + '</div><button type="button" class="zone left" data-action="story-prev" aria-label="Previous story"></button><button type="button" class="zone right" data-action="story-next" aria-label="Next story"></button></div></div>';
     hydrateMedia(document.getElementById("story-root"));
   }
@@ -2030,7 +2030,7 @@
   }
   function saveOwnClip(data) {
     var caption = (data.caption || "").trim();
-    var clipId = data.clip || "bloom";
+    var clipId = data.clip || "beats";
     var clip = null;
     for (var i = 0; i < Clips.CLIPS.length; i++) if (Clips.CLIPS[i].id === clipId) clip = Clips.CLIPS[i];
     function finish(media) {
@@ -2038,7 +2038,7 @@
         id: uid("v"),
         authorId: "me",
         kind: media ? "upload" : "clip",
-        title: media ? "Your clip" : (clip ? clip.title : "Bloom"),
+        title: media ? "Your clip" : (clip ? clip.title : "Late-night 808s"),
         caption: caption,
         clip: media ? "" : clipId,
         mediaId: media ? media.id : "",
@@ -2069,10 +2069,10 @@
         kind: kind,
         title: kind === "duet" ? "Duet" : "Stitch",
         caption: caption,
-        clip: original.clip || "bloom",
+        clip: original.clip || "beats",
         mediaId: original.mediaId || "",
         mediaType: original.mediaType || "",
-        responseClip: media ? "" : (data.clip || "drift"),
+        responseClip: media ? "" : (data.clip || "gaming"),
         responseMediaId: media ? media.id : "",
         responseMediaType: media ? media.type : "",
         createdAt: Date.now(),
@@ -2168,7 +2168,7 @@
     if (kind === "video") { saveOwnClip(data); return; }
     if (kind === "pair") { savePair(data); return; }
     if (kind === "live-start") {
-      startLive((data.title || "").trim() || "Garden live");
+      startLive((data.title || "").trim() || "Roses live");
       return;
     }
     if (kind === "chat") {
@@ -2188,7 +2188,7 @@
       var handle = cleanHandle(data.handle);
       if (!name) { toast("Add a display name."); return; }
       if (handle.length < 2) { toast("Use a handle with at least 2 letters or numbers."); return; }
-      if (handleTaken(handle, "me")) { toast("That handle is already in the garden."); return; }
+      if (handleTaken(handle, "me")) { toast("That handle is already taken on Roses."); return; }
       var x = normalizeSupport("x", data.xMoney);
       var paypal = normalizeSupport("paypal", data.paypal);
       var venmo = normalizeSupport("venmo", data.venmo);
@@ -2256,8 +2256,8 @@
       var pname = (data.name || "").trim();
       var ph = cleanHandle(data.handle);
       if (!pname || ph.length < 2) { toast("Add a page name and handle."); return; }
-      if (handleTaken(ph, "")) { toast("That handle is already in the garden."); return; }
-      state.pages.unshift({ id: uid("page"), name: pname.slice(0, 60), handle: ph, category: data.category || "Garden", about: (data.about || "").trim().slice(0, 400), accent: "sage", ownerId: "me", createdAt: Date.now() });
+      if (handleTaken(ph, "")) { toast("That handle is already taken on Roses."); return; }
+      state.pages.unshift({ id: uid("page"), name: pname.slice(0, 60), handle: ph, category: data.category || "Creator", about: (data.about || "").trim().slice(0, 400), accent: "neon", ownerId: "me", createdAt: Date.now() });
       save();
       closeModal();
       toast("Page created");
@@ -2279,9 +2279,9 @@
       var fname = (data.name || "").trim();
       var fh = cleanHandle(data.handle);
       if (!fname || fh.length < 2) { toast("Add a name and a handle."); return; }
-      if (handleTaken(fh, "")) { toast("That handle is already in the garden."); return; }
+      if (handleTaken(fh, "")) { toast("That handle is already taken on Roses."); return; }
       var id = uid("friend");
-      state.profiles[id] = { id: id, name: fname.slice(0, 40), handle: fh, bio: "", accent: "sage", avatar: 2, kind: "person", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" };
+      state.profiles[id] = { id: id, name: fname.slice(0, 40), handle: fh, bio: "", accent: "neon", avatar: 2, kind: "person", xMoney: "", paypal: "", venmo: "", chime: "", donateNote: "" };
       state.friendIds.push(id);
       save();
       closeModal();
@@ -2473,7 +2473,7 @@
       if (!state.settings.muted) {
         var active = null;
         for (var i = 0; i < playerList.length; i++) if (playerList[i].playing) active = playerList[i];
-        if (active && active.clockVideo && !active.clockVideo()) toast("This rose clip is silent. Sound applies when a video has audio.");
+        if (active && active.clockVideo && !active.clockVideo()) toast("This built-in clip is silent. Sound applies when a video has audio.");
       }
       return;
     }
@@ -2603,7 +2603,7 @@
       return;
     }
     if (action === "new-group") {
-      openModal(modalWrap("New group", '<form data-form="group"><label>Name<input name="name" required maxlength="60"></label><label>Description<textarea name="description" maxlength="280"></textarea></label><label>Accent<select name="accent"><option value="crimson">Crimson</option><option value="blush">Blush</option><option value="sage">Sage</option><option value="wine">Wine</option></select></label><button class="btn btn-primary" type="submit">Create group</button></form>'));
+      openModal(modalWrap("New group", '<form data-form="group"><label>Name<input name="name" required maxlength="60"></label><label>Description<textarea name="description" maxlength="280"></textarea></label><label>Accent<select name="accent"><option value="crimson">Crimson</option><option value="blush">Blush</option><option value="neon">Neon</option><option value="wine">Wine</option></select></label><button class="btn btn-primary" type="submit">Create group</button></form>'));
       return;
     }
     if (action === "new-event") {
@@ -2611,7 +2611,7 @@
       return;
     }
     if (action === "new-page") {
-      openModal(modalWrap("New page", '<form data-form="page"><label>Name<input name="name" required maxlength="60"></label><label>Handle<input name="handle" required maxlength="20" pattern="[A-Za-z0-9_]{2,20}"></label><label>Category<select name="category"><option>Garden</option><option>Music</option><option>Studio</option><option>Shop</option><option>Community</option></select></label><label>About<textarea name="about" maxlength="400"></textarea></label><button class="btn btn-primary" type="submit">Create page</button></form>'));
+      openModal(modalWrap("New page", '<form data-form="page"><label>Name<input name="name" required maxlength="60"></label><label>Handle<input name="handle" required maxlength="20" pattern="[A-Za-z0-9_]{2,20}"></label><label>Category<select name="category"><option>Creator</option><option>Gaming</option><option>Live</option><option>Music</option><option>Studio</option><option>Shop</option><option>Community</option></select></label><label>About<textarea name="about" maxlength="400"></textarea></label><button class="btn btn-primary" type="submit">Create page</button></form>'));
       return;
     }
     if (action === "new-friend") {
