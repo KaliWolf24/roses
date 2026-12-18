@@ -76,6 +76,11 @@
   var toastTimer = 0;
   var undoFn = null;
   var liveSession = null;
+  var watchSession = null;
+  var publicRooms = [];
+  var liveNetStatus = "idle";
+  var dirUnsub = null;
+  var liveListSig = "";
   var shellReady = false;
 
   function esc(s) {
@@ -205,7 +210,7 @@
         { id: "v-welcome", authorId: "roses", kind: "clip", clip: "beats", title: "Welcome to Roses", caption: "Short videos, live streams, notes, boards, and groups, all in one app. #roses", tags: ["roses"], createdAt: now, duration: 12 },
         { id: "v-rose", authorId: "roses", kind: "clip", clip: "gaming", title: "Duet and stitch", caption: "Put your clip side by side with another, or add your ending to theirs. #gaming", tags: ["gaming"], createdAt: now - 1000, duration: 12 },
         { id: "v-boards", authorId: "roses", kind: "clip", clip: "print", title: "Open a board", caption: "Pin the clips and notes you want to keep. #3dprinting", tags: ["3dprinting"], createdAt: now - 2000, duration: 12 },
-        { id: "v-live", authorId: "roses", kind: "clip", clip: "studio", title: "When you go live", caption: "Your camera stays on this device. The Roses Live Studio is here if you would rather not use one. #live", tags: ["live"], createdAt: now - 3000, duration: 12 }
+        { id: "v-live", authorId: "roses", kind: "clip", clip: "studio", title: "When you go live", caption: "Go Live lists the room on the LIVE tab so other people can watch and chat. The Roses Live Studio is used when the camera stays off. #live", tags: ["live"], createdAt: now - 3000, duration: 12 }
       ],
       posts: [
         { id: "p-welcome", authorId: "roses", kind: "note", text: "Welcome to Roses. Short videos, live rooms, notes, stories, boards, and groups, saved right in your browser. #roses", tags: ["roses"], createdAt: now }
@@ -707,13 +712,84 @@
         support +
       "</div></article>";
   }
-  function homeHTML() {
-    if (homeTab() === "live") {
-      if (!liveSession) {
-        return '<div class="page-wrap"><div class="empty-state"><h2>No room is live in this browser.</h2><p>Go Live starts a room here. It stays on this device.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
-      }
-      return '<div class="live-list"><button type="button" class="live-card" data-action="resume-live"><canvas data-still="beats" width="240" height="320"></canvas><div class="pad"><span class="badge"><span class="live-dot"></span> LIVE</span><h3>' + esc(liveSession.title || "Roses live") + '</h3><p data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + '</p><p>1 watching</p></div></button></div>';
+  function whoLine(name, handle) {
+    var text = name || "Creator";
+    if (handle) text += " · @" + handle;
+    return text;
+  }
+  function mineStatusLine(reach, viewers) {
+    if (reach === "public") return ((viewers || 0) + 1) + " watching";
+    if (reach === "offline") return "Only this device";
+    if (reach === "listing") return "Listing…";
+    return "Starting…";
+  }
+  function roomsForList() {
+    var out = [];
+    var index = {};
+    if (liveSession) {
+      var me = getMe();
+      var local = {
+        id: liveSession.roomId || "local-room",
+        title: liveSession.title || "Roses live",
+        name: me.name || "Creator",
+        handle: me.handle || "",
+        accent: me.accent || "crimson",
+        avatar: me.avatar || 0,
+        viewers: liveSession.viewers || 0,
+        startedAt: liveSession.startedAt,
+        hostId: liveSession.hostId || "",
+        mode: liveSession.mode === "camera" ? "camera" : "studio",
+        reach: liveSession.reach || "starting",
+        mine: true
+      };
+      index[local.id] = local;
+      out.push(local);
     }
+    for (var i = 0; i < publicRooms.length; i++) {
+      var room = publicRooms[i];
+      if (!room || !room.id) continue;
+      if (index[room.id]) {
+        index[room.id].viewers = Math.max(index[room.id].viewers || 0, room.viewers || 0);
+        if (room.hostId) index[room.id].hostId = room.hostId;
+        index[room.id].reach = "public";
+        continue;
+      }
+      if (liveSession && liveSession.hostId && room.hostId === liveSession.hostId) continue;
+      out.push(room);
+    }
+    out.sort(function (a, b) { return (b.startedAt || 0) - (a.startedAt || 0); });
+    return out;
+  }
+  function liveCardHTML(room) {
+    var mine = !!(room.mine || (liveSession && room.id === liveSession.roomId));
+    var action = mine ? "resume-live" : "watch-live";
+    var person = { name: room.name, handle: room.handle, accent: room.accent || "crimson", avatar: room.avatar || 0 };
+    var status = mine ? mineStatusLine(room.reach, room.viewers) : ((room.viewers || 0) + 1) + " watching";
+    var clock = mine && liveSession ? '<span data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + "</span> · " : "";
+    var label = (mine ? "Your live, " : "Watch ") + (room.name || "Creator");
+    return '<button type="button" class="live-card" data-action="' + action + '" data-room="' + esc(room.id) + '" aria-label="' + esc(label) + '">' +
+      '<span class="live-card-face">' + avatarSVG(person, 72) + "</span>" +
+      '<span class="pad"><span class="badge"><span class="live-dot"></span> LIVE</span><span class="live-title">' + esc(room.title || "Roses live") + "</span>" +
+      '<span class="live-who">' + esc(whoLine(room.name, room.handle)) + '</span><span class="live-stat">' + clock + esc(status) + "</span></span></button>";
+  }
+  function liveTabHTML() {
+    var rooms = roomsForList();
+    if (!rooms.length) {
+      if (liveNetStatus === "connecting") {
+        return '<div class="page-wrap"><div class="empty-state"><h2>Looking for live rooms…</h2><p>The LIVE tab checks the public directory.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+      }
+      if (liveNetStatus === "offline") {
+        return '<div class="page-wrap"><div class="empty-state"><h2>Public lives could not be reached.</h2><p>This network could not open the public live directory. A room started here would stay on this device.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+      }
+      return '<div class="page-wrap"><div class="empty-state"><h2>No one is live right now.</h2><p>Go Live lists you on this tab for anyone who opens Roses.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+    }
+    var note = "";
+    if (liveNetStatus === "offline") note = '<p class="hint live-dir-note">The public live directory could not be reached from this network. Rooms already open can still be listed until they expire.</p>';
+    else if (liveNetStatus === "connecting") note = '<p class="hint live-dir-note">Checking the public live directory…</p>';
+    return note + '<div class="live-list">' + rooms.map(liveCardHTML).join("") + "</div>";
+  }
+  function homeHTML() {
+    if (homeTab() === "live") return liveTabHTML();
     var list = visibleVideos();
     if (!list.length && homeTab() === "following") {
       var followingRoses = state.follows.indexOf("roses") >= 0;
@@ -1239,7 +1315,7 @@
     }
   }
   function syncPlayback() {
-    if (liveSession && !liveSession.min) {
+    if ((liveSession && !liveSession.min) || watchSession) {
       for (var n = 0; n < playerList.length; n++) if (playerList[n].playing) playerList[n].pause();
       return;
     }
@@ -1342,6 +1418,7 @@
     destroyPlayers();
     view.className = isVideoFeed() ? "view view-home" : "view";
     view.innerHTML = viewHTML();
+    if (homeTab() === "live") liveListSig = liveSig();
     afterPaint(gen, keep, sv, ss);
   }
   function renderAll() {
@@ -1355,6 +1432,7 @@
       ui.navKey = key;
       ui.draft = "";
     }
+    syncDirectory();
     updateNav();
     fillTopbar();
     fillView({ keepScroll: false });
@@ -1543,6 +1621,7 @@
     if (homeTab() === "following" || r.name === "profile" || r.name === "u" || r.name === "people") fillView({ keepScroll: true });
   }
   function goLive() {
+    if (watchSession) closeWatch();
     if (liveSession) {
       if (liveSession.min) resumeLive();
       return;
@@ -1552,7 +1631,7 @@
     var camNote = canUseCamera()
       ? "If you allow it, this browser can use your camera and microphone. If you decline, or none is available, the Roses Live Studio is used instead."
       : "This page is not allowed to open a camera. It needs localhost or HTTPS. The Roses Live Studio will be used.";
-    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' The room stays on this device.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
+    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' Starting lists this room on the LIVE tab so anyone can watch and chat.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
   }
   function canUseCamera() {
     if (location.protocol === "file:") return false;
@@ -1567,59 +1646,136 @@
       return status.state !== "denied";
     }).catch(function () { return true; });
   }
-  function liveStudioHTML() {
+  function roomShellHTML(opts) {
     var support = "";
-    if (allowExternalSupport() && hasSupport(getMe())) {
+    if (opts.host && allowExternalSupport() && hasSupport(getMe())) {
       support = '<button type="button" class="btn btn-neon" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
     }
-    var chat = (liveSession.chat || []).map(chatItemHTML).join("");
-    return '<section class="live-studio" role="dialog" aria-label="Live room"><div class="live-stage">' +
-      '<video id="live-preview" data-keep-muted playsinline autoplay muted hidden></video>' +
-      '<canvas id="live-canvas" width="540" height="960"></canvas><div id="burst-layer"></div>' +
-      '<div class="live-top"><span class="badge"><span class="live-dot"></span> LIVE</span><span data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + '</span><span>1 watching</span><button type="button" class="btn btn-quiet" data-action="min-live" style="color:white;border-color:rgba(255,255,255,.4)">Minimize</button><button type="button" class="btn btn-end" data-action="end-live">End</button></div>' +
-      '<p id="live-mode-label" class="live-mode">Opening the room…</p>' +
-      '<div class="live-bottom"><div id="live-chat" class="live-chat" aria-live="polite">' + chat + '</div>' +
+    var media = opts.host
+      ? '<video id="live-preview" data-keep-muted playsinline autoplay muted hidden></video><canvas id="live-canvas" width="540" height="960"></canvas>'
+      : '<video id="watch-video" playsinline autoplay></video>';
+    var tools = opts.host
+      ? '<button type="button" class="btn btn-quiet" data-action="min-live" style="color:white;border-color:rgba(255,255,255,.4)">Minimize</button><button type="button" class="btn btn-end" data-action="end-live">End</button>'
+      : '<button type="button" class="btn btn-end" data-action="leave-live">Leave</button>';
+    var extra = opts.host
+      ? '<button type="button" class="btn btn-primary" id="save-highlight" data-action="save-highlight">Save highlight</button><button type="button" class="btn btn-quiet" id="mic-btn" data-action="toggle-mic" hidden style="color:white">Mic on</button>'
+      : '<button type="button" class="btn btn-quiet" id="watch-sound" data-action="watch-sound" hidden style="color:white;border-color:rgba(255,255,255,.4)">Turn sound on</button>';
+    return '<section class="live-studio" role="dialog" aria-label="Live room"><div class="live-stage">' + media +
+      '<div id="burst-layer"></div>' +
+      '<div class="live-top"><span class="badge"><span class="live-dot"></span> LIVE</span><span id="live-who"></span><span data-live-clock>' + formatDuration(opts.elapsed || 0) + '</span><span id="live-watching">1 watching</span>' + tools + '</div>' +
+      '<p id="live-mode-label" class="live-mode">' + esc(opts.label || "") + '</p>' +
+      '<div class="live-bottom"><div id="live-chat" class="live-chat" aria-live="polite">' + (opts.chat || "") + '</div>' +
       '<form class="chat-form" data-form="chat"><label class="sr" for="chat-text">Message</label><input id="chat-text" name="text" maxlength="280" placeholder="Say something"><button class="btn btn-primary" type="submit">Send</button></form>' +
-      '<div class="live-actions"><button type="button" class="btn btn-quiet" data-action="live-rose" style="color:white;border-color:rgba(255,255,255,.4)">Rose <span id="live-rose-count">' + liveSession.roses + '</span></button>' +
-      '<button type="button" class="btn btn-primary" id="save-highlight" data-action="save-highlight">Save highlight</button>' +
-      '<button type="button" class="btn btn-quiet" id="mic-btn" data-action="toggle-mic" hidden style="color:white">Mic on</button>' + support + "</div>" +
-      '<p class="live-note">On this device</p></div></div></section>';
+      '<div class="live-actions"><button type="button" class="btn btn-quiet" data-action="live-rose" style="color:white;border-color:rgba(255,255,255,.4)">Rose <span id="live-rose-count">' + (opts.roses || 0) + '</span></button>' +
+      extra + support + "</div>" +
+      '<p id="live-note" class="live-note">' + esc(opts.note || "") + "</p></div></div></section>";
   }
   function chatItemHTML(item) {
-    var p = profile(item.authorId) || getMe();
-    return "<p><strong>" + esc(p.name || "You") + "</strong> " + esc(item.text) + "</p>";
-  }
-  function showLiveStudio() {
-    var root = document.getElementById("live-root");
-    root.className = "live-open";
-    root.innerHTML = liveStudioHTML();
-    var chip = document.getElementById("live-chip");
-    if (chip) chip.hidden = true;
+    var name = item && item.name;
+    if (!name) {
+      var p = profile(item && item.authorId) || getMe();
+      name = (p && p.name) || "Creator";
+    }
+    return "<p><strong>" + esc(name) + "</strong> " + esc(item && item.text || "") + "</p>";
   }
   function setLiveLabel(text) {
     var el = document.getElementById("live-mode-label");
     if (el) el.textContent = text;
   }
+  function setLiveNote(text) {
+    var el = document.getElementById("live-note");
+    if (el) el.textContent = text;
+  }
+  function setWatchingText(remote) {
+    var el = document.getElementById("live-watching");
+    if (el) el.textContent = (Math.max(0, remote || 0) + 1) + " watching";
+  }
+  function viewerCap() {
+    return (window.RosesLiveNet && window.RosesLiveNet.MAX_VIEWERS) || 5;
+  }
+  function applyHostChrome() {
+    if (!liveSession) return;
+    var me = getMe();
+    var who = document.getElementById("live-who");
+    if (who) who.textContent = whoLine(me.name, me.handle);
+    setWatchingText(liveSession.viewers || 0);
+    var roses = document.getElementById("live-rose-count");
+    if (roses) roses.textContent = String(liveSession.roses || 0);
+    if (!liveSession.publicStarted) {
+      setLiveLabel("Opening the room…");
+      setLiveNote("The room is still opening.");
+      return;
+    }
+    var cap = viewerCap();
+    if (liveSession.reach === "public") {
+      var picture = liveSession.mode === "camera" ? liveSession.stream : liveSession.studioStream;
+      var hasPicture = !!(picture && picture.getVideoTracks && picture.getVideoTracks().length);
+      setLiveLabel(liveSession.mode === "camera" ? "Camera is on. This live is public." : "Roses Live Studio is on. This live is public.");
+      setLiveNote(hasPicture
+        ? "Anyone on the LIVE tab can watch and chat. The picture is sent from this browser to each viewer, up to " + cap + " at a time."
+        : "Anyone on the LIVE tab can chat. This browser could not send a picture.");
+    } else if (liveSession.reach === "offline") {
+      setLiveLabel(liveSession.mode === "camera" ? "Camera is on. This room is only on this device." : "Roses Live Studio is on. This room is only on this device.");
+      setLiveNote("The public live directory could not be reached, so other devices cannot see this room.");
+    } else {
+      setLiveLabel("Listing this room…");
+      setLiveNote("Connecting to the public live directory.");
+    }
+  }
+  function showLiveStudio() {
+    var root = document.getElementById("live-root");
+    root.className = "live-open";
+    root.innerHTML = roomShellHTML({
+      host: true,
+      elapsed: Date.now() - liveSession.startedAt,
+      roses: liveSession.roses || 0,
+      chat: (liveSession.chat || []).map(chatItemHTML).join(""),
+      label: "Opening the room…",
+      note: "The room is still opening."
+    });
+    var chip = document.getElementById("live-chip");
+    if (chip) chip.hidden = true;
+    applyHostChrome();
+  }
+  function stopTracks(stream) {
+    if (!stream) return;
+    try { stream.getTracks().forEach(function (track) { track.stop(); }); } catch (e) {}
+  }
+  function startStudioPaint(session) {
+    if (!session.studioCanvas) {
+      var canvas = document.createElement("canvas");
+      canvas.width = 540;
+      canvas.height = 960;
+      session.studioCanvas = canvas;
+    }
+    if (!session.studioStream && session.studioCanvas.captureStream) {
+      try { session.studioStream = session.studioCanvas.captureStream(12); } catch (e) { session.studioStream = null; }
+    }
+    function tick() {
+      if (!liveSession || liveSession !== session || session.mode !== "canvas") return;
+      var t = ((Date.now() - session.startedAt) % 12000) / 12000;
+      Clips.drawStudio(session.studioCanvas, t);
+      var visible = document.getElementById("live-canvas");
+      if (visible && !session.min && !visible.hidden) {
+        var ctx = visible.getContext("2d");
+        if (ctx) ctx.drawImage(session.studioCanvas, 0, 0, visible.width, visible.height);
+      }
+    }
+    tick();
+    if (session.paintTimer) clearInterval(session.paintTimer);
+    session.paintTimer = setInterval(tick, 80);
+  }
   function restartCanvasLoop() {
-    if (!liveSession || liveSession.mode === "camera" || liveSession.min) return;
+    if (!liveSession || liveSession.mode === "camera") return;
     var canvas = document.getElementById("live-canvas");
     var video = document.getElementById("live-preview");
     if (video) video.hidden = true;
     if (canvas) canvas.hidden = false;
-    if (liveSession.raf) cancelAnimationFrame(liveSession.raf);
-    liveLoop();
-  }
-  function liveLoop() {
-    if (!liveSession || liveSession.mode !== "canvas" || liveSession.min || document.hidden) return;
-    var canvas = document.getElementById("live-canvas");
-    if (!canvas) return;
-    var t = ((Date.now() - liveSession.startedAt) % 12000) / 12000;
-    Clips.drawStudio(canvas, t);
-    if (motionOK()) liveSession.raf = requestAnimationFrame(liveLoop);
+    startStudioPaint(liveSession);
   }
   function attachCamera(stream) {
     if (!liveSession) {
-      stream.getTracks().forEach(function (t) { t.stop(); });
+      stopTracks(stream);
       return;
     }
     liveSession.mode = "camera";
@@ -1637,16 +1793,73 @@
     }
     var mic = document.getElementById("mic-btn");
     if (mic && stream.getAudioTracks().length) mic.hidden = false;
-    setLiveLabel("Camera and microphone are on.");
     var cam = document.getElementById("chip-cam");
     if (cam) cam.hidden = false;
+    if (!liveSession.publicStarted) onVisualReady(liveSession);
+    else applyHostChrome();
   }
   function beginCanvas(session) {
     if (!liveSession || liveSession !== session || session.visualReady) return;
     session.visualReady = true;
     session.mode = "canvas";
-    setLiveLabel("Roses Live Studio is on. No camera is in use.");
-    restartCanvasLoop();
+    startStudioPaint(session);
+    onVisualReady(session);
+  }
+  function onVisualReady(session) {
+    if (!liveSession || liveSession !== session || session.publicStarted) return;
+    session.publicStarted = true;
+    var stream = session.mode === "camera" ? session.stream : session.studioStream;
+    var net = window.RosesLiveNet;
+    var me = getMe();
+    if (!net) {
+      session.reach = "offline";
+      applyHostChrome();
+      refreshLiveTab();
+      return;
+    }
+    var started = null;
+    try {
+      started = net.beginHost({
+        roomId: session.roomId,
+        title: session.title,
+        name: me.name || "Creator",
+        handle: me.handle || "creator",
+        accent: me.accent || "crimson",
+        avatar: me.avatar || 0,
+        mode: session.mode === "camera" ? "camera" : "studio",
+        roses: session.roses || 0,
+        startedAt: session.startedAt,
+        stream: stream || null
+      }, {
+        onViewers: function (n) {
+          if (liveSession !== session) return;
+          session.viewers = n;
+          setWatchingText(n);
+          refreshLiveTab();
+        },
+        onChat: function (msg) { if (liveSession === session) pushChat(msg); },
+        onRose: function (msg) { if (liveSession === session) applyRose(msg); },
+        onStatus: function (state) {
+          if (liveSession !== session) return;
+          session.reach = state;
+          applyHostChrome();
+          refreshLiveTab();
+        }
+      });
+    } catch (e) {
+      session.reach = "offline";
+      applyHostChrome();
+      refreshLiveTab();
+      return;
+    }
+    if (started) {
+      session.roomId = started.roomId;
+      session.hostId = started.hostId;
+    }
+    if (!session.reach) session.reach = "listing";
+    applyHostChrome();
+    refreshLiveTab();
+    syncDirectory();
   }
   function startClock() {
     if (liveSession.clock) clearInterval(liveSession.clock);
@@ -1660,22 +1873,32 @@
   function startLive(title) {
     var session = {
       title: title || "Roses live",
+      roomId: uid("live"),
+      hostId: "",
       startedAt: Date.now(),
       chat: [],
+      chatIds: {},
+      roseIds: {},
       roses: 0,
+      viewers: 0,
+      reach: "starting",
+      publicStarted: false,
       mode: "canvas",
       stream: null,
+      studioStream: null,
+      studioCanvas: null,
       min: false,
       visualReady: false,
       clipToken: 0,
       clipping: false,
-      raf: 0,
+      paintTimer: 0,
       clock: 0
     };
     liveSession = session;
     showLiveStudio();
     startClock();
     syncPlayback();
+    syncDirectory();
     if (homeTab() === "live") fillView({ keepScroll: true });
     detectCamera().then(function (ok) {
       if (!liveSession || liveSession !== session) return;
@@ -1723,18 +1946,31 @@
     if (liveSession.mode === "camera" && liveSession.stream) attachCamera(liveSession.stream);
     else {
       liveSession.visualReady = true;
-      setLiveLabel("Roses Live Studio is on. No camera is in use.");
       restartCanvasLoop();
+      applyHostChrome();
     }
     syncPlayback();
   }
+  function haltLiveMedia(session) {
+    if (!session) return;
+    if (session.paintTimer) clearInterval(session.paintTimer);
+    session.paintTimer = 0;
+    if (session.clock) clearInterval(session.clock);
+    session.clock = 0;
+    stopTracks(session.stream);
+    if (session.studioStream && session.studioStream !== session.stream) stopTracks(session.studioStream);
+  }
   function endLive() {
-    if (liveSession) {
-      if (liveSession.stream) liveSession.stream.getTracks().forEach(function (t) { t.stop(); });
-      if (liveSession.raf) cancelAnimationFrame(liveSession.raf);
-      if (liveSession.clock) clearInterval(liveSession.clock);
+    var ending = liveSession;
+    if (window.RosesLiveNet) {
+      try { window.RosesLiveNet.endHost(); } catch (e) {}
+    }
+    if (ending) haltLiveMedia(ending);
+    if (ending && ending.roomId) {
+      publicRooms = publicRooms.filter(function (room) { return room.id !== ending.roomId; });
     }
     liveSession = null;
+    syncDirectory();
     var root = document.getElementById("live-root");
     if (root) { root.innerHTML = ""; root.className = ""; }
     var chip = document.getElementById("live-chip");
@@ -1743,10 +1979,23 @@
     syncPlayback();
   }
   function burstRoses() {
-    if (!liveSession) return;
-    liveSession.roses += 1;
+    var session = liveSession || watchSession;
+    if (!session || session.netState === "ended") return;
+    var me = getMe();
+    var msg = { id: uid("rose"), name: me.name || "Creator" };
+    applyRose(msg);
+    if (window.RosesLiveNet) window.RosesLiveNet.sendRose(msg);
+  }
+  function applyRose(msg) {
+    var session = liveSession || watchSession;
+    if (!session || !msg) return;
+    session.roseIds = session.roseIds || {};
+    if (msg.id && session.roseIds[msg.id]) return;
+    if (msg.id) session.roseIds[msg.id] = 1;
+    session.roses = (session.roses || 0) + 1;
     var n = document.getElementById("live-rose-count");
-    if (n) n.textContent = String(liveSession.roses);
+    if (n) n.textContent = String(session.roses);
+    if (liveSession && session === liveSession && window.RosesLiveNet) window.RosesLiveNet.updateHost({ roses: liveSession.roses });
     haptic("light");
     var layer = document.getElementById("burst-layer");
     if (!layer || !motionOK()) return;
@@ -1761,6 +2010,217 @@
         setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1200);
       })(s);
     }
+  }
+  function pushChat(item) {
+    var session = liveSession || watchSession;
+    if (!session || !item || !item.text) return;
+    session.chat = session.chat || [];
+    session.chatIds = session.chatIds || {};
+    if (item.id && session.chatIds[item.id]) return;
+    if (item.id) session.chatIds[item.id] = 1;
+    session.chat.push(item);
+    var chat = document.getElementById("live-chat");
+    if (chat) {
+      chat.insertAdjacentHTML("beforeend", chatItemHTML(item));
+      chat.scrollTop = chat.scrollHeight;
+    }
+  }
+  function liveSig() {
+    var parts = [liveNetStatus];
+    var rooms = roomsForList();
+    for (var i = 0; i < rooms.length; i++) {
+      var room = rooms[i];
+      parts.push(room.id, room.title, room.name, room.handle, room.viewers, room.reach || "", room.mine ? "1" : "0");
+    }
+    return parts.join("\n");
+  }
+  function refreshLiveTab() {
+    if (homeTab() !== "live") return;
+    var sig = liveSig();
+    if (sig === liveListSig) return;
+    liveListSig = sig;
+    fillView({ keepScroll: true });
+  }
+  function syncDirectory() {
+    var net = window.RosesLiveNet;
+    var need = homeTab() === "live" || !!liveSession || !!watchSession;
+    if (need && net && !dirUnsub) {
+      if (liveNetStatus === "idle") liveNetStatus = "connecting";
+      dirUnsub = net.openDirectory(function (rooms, status) {
+        publicRooms = rooms || [];
+        liveNetStatus = status || "offline";
+        if (watchSession && watchSession.room && watchSession.netState !== "ended") {
+          var still = null;
+          for (var i = 0; i < publicRooms.length; i++) {
+            if (publicRooms[i].id === watchSession.room.id) still = publicRooms[i];
+          }
+          if (!still) {
+            if (status === "online") markWatchEnded();
+          } else {
+            watchSession.room = still;
+            watchSession.viewers = still.viewers || 0;
+            setWatchingText(watchSession.viewers);
+            if ((still.roses || 0) > (watchSession.roses || 0)) {
+              watchSession.roses = still.roses;
+              var roseEl = document.getElementById("live-rose-count");
+              if (roseEl) roseEl.textContent = String(watchSession.roses);
+            }
+          }
+        }
+        refreshLiveTab();
+      });
+    } else if (!need && dirUnsub) {
+      dirUnsub();
+      dirUnsub = null;
+      liveNetStatus = "idle";
+      publicRooms = [];
+      liveListSig = "";
+    }
+  }
+  function applyWatchStatus(state) {
+    if (!watchSession || watchSession.netState === "ended") return;
+    watchSession.netState = state;
+    if (state === "playing") {
+      setLiveLabel("Watching a public live.");
+      setLiveNote("You are in this room. Chat goes through the public directory, and the picture comes directly from the broadcaster.");
+    } else if (state === "dropped" || state === "novideo") {
+      setLiveLabel(state === "dropped" ? "The picture dropped." : "The picture has not arrived.");
+      setLiveNote("Chat can still go through. Some networks block the direct picture connection.");
+    } else if (state === "full") {
+      setLiveLabel("This live is full.");
+      setLiveNote("The picture is limited to " + viewerCap() + " viewers. Chat can still go through.");
+    } else if (state === "offline") {
+      setLiveLabel("The public live directory could not be reached.");
+      setLiveNote("This network cannot join the room right now.");
+    } else {
+      setLiveLabel("Connecting to the picture…");
+      setLiveNote("Joining this public live.");
+    }
+  }
+  function attachWatchStream() {
+    var video = document.getElementById("watch-video");
+    if (!video || !watchSession || !watchSession.stream) return;
+    if (video.srcObject !== watchSession.stream) video.srcObject = watchSession.stream;
+    video.playsInline = true;
+    video.muted = false;
+    var play = video.play();
+    if (play && play.catch) {
+      play.catch(function () {
+        video.muted = true;
+        var btn = document.getElementById("watch-sound");
+        if (btn) btn.hidden = false;
+        var again = video.play();
+        if (again && again.catch) again.catch(function () {});
+      });
+    }
+  }
+  function showWatch() {
+    var room = watchSession.room;
+    var root = document.getElementById("live-root");
+    root.className = "live-open";
+    root.innerHTML = roomShellHTML({
+      host: false,
+      elapsed: Math.max(0, Date.now() - (room.startedAt || Date.now())),
+      roses: watchSession.roses || 0,
+      chat: (watchSession.chat || []).map(chatItemHTML).join(""),
+      label: "Connecting to the picture…",
+      note: "Joining this public live."
+    });
+    var who = document.getElementById("live-who");
+    if (who) who.textContent = whoLine(room.name, room.handle);
+    setWatchingText(room.viewers || 0);
+    var chip = document.getElementById("live-chip");
+    if (chip) chip.hidden = true;
+    if (watchSession.clock) clearInterval(watchSession.clock);
+    watchSession.clock = setInterval(function () {
+      if (!watchSession || !watchSession.room) return;
+      var text = formatDuration(Date.now() - (watchSession.room.startedAt || Date.now()));
+      var nodes = document.querySelectorAll("#live-root [data-live-clock]");
+      for (var i = 0; i < nodes.length; i++) nodes[i].textContent = text;
+    }, 1000);
+    attachWatchStream();
+  }
+  function markWatchEnded() {
+    if (!watchSession || watchSession.netState === "ended") return;
+    watchSession.netState = "ended";
+    if (window.RosesLiveNet) {
+      try { window.RosesLiveNet.endWatch(); } catch (e) {}
+    }
+    setLiveLabel("This live has ended.");
+    setLiveNote("The broadcaster ended the room.");
+    var btn = document.querySelector("#live-root [data-action='leave-live']");
+    if (btn) btn.textContent = "Close";
+    var form = document.querySelector("#live-root [data-form='chat']");
+    if (form) form.hidden = true;
+  }
+  function closeWatch() {
+    if (watchSession && watchSession.clock) clearInterval(watchSession.clock);
+    if (window.RosesLiveNet) {
+      try { window.RosesLiveNet.endWatch(); } catch (e) {}
+    }
+    watchSession = null;
+    var root = document.getElementById("live-root");
+    if (root) { root.innerHTML = ""; root.className = ""; }
+    syncDirectory();
+    syncPlayback();
+  }
+  function openWatch(roomId) {
+    if (liveSession) {
+      toast("End your live before watching another.");
+      return;
+    }
+    var room = null;
+    for (var i = 0; i < publicRooms.length; i++) if (publicRooms[i].id === roomId) room = publicRooms[i];
+    if (!room) {
+      toast("That live has ended.");
+      return;
+    }
+    if (watchSession && watchSession.room && watchSession.room.id === room.id && watchSession.netState !== "ended") return;
+    if (watchSession) closeWatch();
+    watchSession = {
+      room: room,
+      chat: [],
+      chatIds: {},
+      roseIds: {},
+      roses: room.roses || 0,
+      viewers: room.viewers || 0,
+      stream: null,
+      netState: "joining",
+      clock: 0
+    };
+    showWatch();
+    syncPlayback();
+    syncDirectory();
+    var net = window.RosesLiveNet;
+    if (!net) {
+      applyWatchStatus("offline");
+      return;
+    }
+    net.beginWatch(room, {
+      onStream: function (stream) {
+        if (!watchSession) return;
+        watchSession.stream = stream;
+        attachWatchStream();
+      },
+      onChat: function (msg) { if (watchSession) pushChat(msg); },
+      onRose: function (msg) { if (watchSession) applyRose(msg); },
+      onMeta: function (info) {
+        if (!watchSession || watchSession.netState === "ended") return;
+        watchSession.room = info;
+        watchSession.viewers = info.viewers || 0;
+        setWatchingText(watchSession.viewers);
+        var who = document.getElementById("live-who");
+        if (who) who.textContent = whoLine(info.name, info.handle);
+        if ((info.roses || 0) > (watchSession.roses || 0)) {
+          watchSession.roses = info.roses;
+          var roseEl = document.getElementById("live-rose-count");
+          if (roseEl) roseEl.textContent = String(watchSession.roses);
+        }
+      },
+      onEnded: function () { markWatchEnded(); },
+      onFull: function () { applyWatchStatus("full"); },
+      onStatus: function (state) { applyWatchStatus(state); }
+    });
   }
   function pickMime() {
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
@@ -2173,13 +2633,18 @@
     }
     if (kind === "chat") {
       var msg = (data.text || "").trim();
-      if (!msg || !liveSession) return;
-      liveSession.chat.push({ id: uid("chat"), authorId: "me", text: msg.slice(0, 280), at: Date.now() });
-      var chat = document.getElementById("live-chat");
-      if (chat) {
-        chat.insertAdjacentHTML("beforeend", chatItemHTML(liveSession.chat[liveSession.chat.length - 1]));
-        chat.scrollTop = chat.scrollHeight;
-      }
+      var session = liveSession || watchSession;
+      if (!msg || !session || session.netState === "ended") return;
+      var speaker = getMe();
+      var item = {
+        id: uid("chat"),
+        name: speaker.name || "Creator",
+        handle: speaker.handle || "",
+        text: msg.slice(0, 280),
+        at: Date.now()
+      };
+      pushChat(item);
+      if (window.RosesLiveNet) window.RosesLiveNet.sendChat(item);
       form.reset();
       return;
     }
@@ -2478,6 +2943,18 @@
       return;
     }
     if (action === "go-live") { goLive(); return; }
+    if (action === "watch-live") { openWatch(btn.getAttribute("data-room") || ""); return; }
+    if (action === "leave-live") { closeWatch(); return; }
+    if (action === "watch-sound") {
+      var watchVideo = document.getElementById("watch-video");
+      if (watchVideo) {
+        watchVideo.muted = false;
+        var watchPlay = watchVideo.play();
+        if (watchPlay && watchPlay.catch) watchPlay.catch(function () {});
+      }
+      btn.hidden = true;
+      return;
+    }
     if (action === "new-video") { openNewVideo(); return; }
     if (action === "close-modal") { closeModal(); return; }
     if (action === "support-open") { openSupport(btn.getAttribute("data-who") || "site"); return; }
@@ -2730,14 +3207,19 @@
   function onVis() {
     if (document.hidden) {
       for (var i = 0; i < playerList.length; i++) playerList[i].pause();
-      if (liveSession && liveSession.raf) cancelAnimationFrame(liveSession.raf);
     } else {
       syncPlayback();
-      if (liveSession && !liveSession.min && liveSession.mode === "canvas") liveLoop();
+      if (liveSession && !liveSession.min && liveSession.mode === "canvas") restartCanvasLoop();
     }
   }
   function onLeave() {
-    if (liveSession && liveSession.stream) liveSession.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (window.RosesLiveNet) {
+      try {
+        window.RosesLiveNet.endHost();
+        window.RosesLiveNet.endWatch();
+      } catch (e) {}
+    }
+    if (liveSession) haltLiveMedia(liveSession);
   }
   function onHash() {
     closeModal();
