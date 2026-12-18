@@ -94,7 +94,7 @@ jobs:
           for url in \
             https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer \
             https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer \
-            https://www.apple.com/certificateauthority/AppleIncRootCertificate.cer
+            https://www.apple.com/appleca/AppleIncRootCertificate.cer
           do
             curl -fsSL "$url" -o "$RUNNER_TEMP/$(basename "$url")"
             security import "$RUNNER_TEMP/$(basename "$url")" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign || true
