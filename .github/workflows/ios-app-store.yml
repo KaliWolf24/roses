@@ -86,7 +86,8 @@ jobs:
           security default-keychain -s "$KEYCHAIN_PATH"
 
           python3 -c 'import os,sys,base64,pathlib; pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(os.environ["APPLE_CERT_P12_BASE64"]))' "$RUNNER_TEMP/distribution.p12"
-          security import "$RUNNER_TEMP/distribution.p12" -k "$KEYCHAIN_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          # macOS can report "already exists" after the identity is imported. Keep going and verify the identity below.
+          security import "$RUNNER_TEMP/distribution.p12" -k "$KEYCHAIN_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security || true
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           rm -f "$RUNNER_TEMP/distribution.p12"
 
@@ -96,7 +97,7 @@ jobs:
             https://www.apple.com/certificateauthority/AppleIncRootCertificate.cer
           do
             curl -fsSL "$url" -o "$RUNNER_TEMP/$(basename "$url")"
-            security import "$RUNNER_TEMP/$(basename "$url")" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+            security import "$RUNNER_TEMP/$(basename "$url")" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign || true
           done
 
           python3 -c 'import os,sys,base64,pathlib; pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(os.environ["APPLE_PROVISIONING_PROFILE_BASE64"]))' "$RUNNER_TEMP/profile.mobileprovision"
