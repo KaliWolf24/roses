@@ -25,15 +25,32 @@
   <key>LSRequiresIPhoneOS</key>
   <true/>
   <key>NSCameraUsageDescription</key>
-  <string>Roses uses the camera only after you start a live room with Go Live. If you decline, the Roses Live Studio is used and the camera stays off.</string>
+  <string>Roses uses the camera when you start a live with Go Live, so people watching can see you. If you decline, Roses Live Studio is used and the camera stays off. Watching a live does not use your camera.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Roses uses the microphone only after you start a live room with Go Live. If you decline, the room continues without a microphone.</string>
+  <string>Roses uses the microphone when you start a live with Go Live, so people watching can hear you. If you decline, the room continues without your microphone.</string>
   <key>NSPhotoLibraryUsageDescription</key>
-  <string>Roses uses photos and videos you choose to add to a clip, note, or story. They stay on this device.</string>
+  <string>Roses uses photos and videos you choose for a clip, note, or story. They stay on this device.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key>
     <true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+      <key>127.0.0.1</key>
+      <dict>
+        <key>NSExceptionAllowsInsecureHTTPLoads</key>
+        <true/>
+        <key>NSIncludesSubdomains</key>
+        <false/>
+      </dict>
+      <key>localhost</key>
+      <dict>
+        <key>NSExceptionAllowsInsecureHTTPLoads</key>
+        <true/>
+        <key>NSIncludesSubdomains</key>
+        <false/>
+      </dict>
+    </dict>
   </dict>
   <key>UIApplicationSupportsIndirectInputEvents</key>
   <true/>

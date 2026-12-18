@@ -20,16 +20,16 @@ Publish the repository root. There is no build command. Paths are relative (`./s
 
 ## The six parts
 
-1. **Home.** A vertical clip feed with For You, Following, and LIVE. Play, pause, mute, and scrub. Post a built-in clip drawn in the page, or a photo or video from the device. Rose, comment, and share. Share can copy a link, repost into the feed, or pin to a board. Duet plays your side beside the original. Stitch plays their ending, then yours. Follow is a real count of follows stored in this browser.
-2. **Feed and stories.** Short notes, hashtags, replies, reposts, and longer notes. Reactions are Rose, Love, Haha, Wow, Fire, and Support. Stories sit across the top for a day.
+1. **Home.** A vertical clip feed with For You, Following, and LIVE. Play, pause, mute, and scrub. Double-tap a clip to give a rose. Post a built-in clip drawn in the page, or a photo or video from the device. Rose, comment, and share. Share can copy a link, repost into the feed, or pin to a board. Duet plays your side beside the original. Stitch plays their ending, then yours. Follow is a real count of follows stored in this browser. Search stays available on a phone.
+2. **Feed and stories.** Short notes, hashtags, replies, reposts, and longer notes, with All notes and Following. Reactions are Rose, Love, Haha, Wow, Fire, and Support. Stories sit across the top for a day. A story you have opened on this device shows a quieter ring.
 3. **Boards.** A masonry wall. Make a board and pin a clip, photo, or note.
 4. **Groups and events.** Browse, join, leave, and create groups. Post inside a group. RSVP Going or Interested, or create an event.
 5. **Pages and friends.** Create a page and follow it. Add a friend in this browser and remove them later.
-6. **Live rooms.** Go Live is on the header and on profiles. Starting a room asks for the camera and microphone. If you decline, or none is available, the Roses Live Studio is used and the camera stays off. The room is listed on the LIVE tab for anyone who has the public directory open. Other people can watch the camera or the Live Studio picture, see who is live, and chat. Save highlight keeps a clip on the broadcaster’s device.
+6. **Live rooms.** Go Live is on the header and on profiles. Starting a room asks for the camera and microphone in the same tap, including on iPhone. If you decline, or none is available, the Roses Live Studio is used and the camera stays off. If the camera permission arrives after the studio has already started, the room switches to the camera. The room is listed on the LIVE tab for anyone who has the public directory open. The tab can be searched and sorted, and each card can copy a `#/watch/…` link. Other people can watch the camera or the Live Studio picture, see who is live, and chat. A watcher can try the picture again, open it full screen, and see whether picture frames have arrived. Save highlight keeps a clip on the broadcaster’s device.
 
 ## What stays on this device
 
-Notes, profiles, follows, friends, groups, events, pages, boards, reactions, and comments are in `localStorage` (`roses.app.v1`). Photos and videos you add are in IndexedDB (`roses-media`), with images reduced before they are stored. Counts for those are the ones this browser has. Nothing is added to make a number look larger. A public live is the exception: the room list, chat, and picture signals leave the device, and the watching count is the broadcaster plus connected viewers.
+Notes, profiles, follows, friends, groups, events, pages, boards, reactions, comments, and which stories you have already opened are in `localStorage` (`roses.app.v1`). Photos and videos you add are in IndexedDB (`roses-media`), with images reduced before they are stored. Counts for those are the ones this browser has. Nothing is added to make a number look larger. A public live is the exception: the room list, chat, and picture signals leave the device, and the watching count is the broadcaster plus connected viewers.
 
 The house profile `@roses` ships with a short welcome, a few built-in clips, one note, one story, three groups with no members yet, and one upcoming Creator Q&A live. Your profile starts as Creator, `@creator`.
 
@@ -57,8 +57,10 @@ On the iOS app, external support links stay hidden unless you turn on “Show ex
 
 The native app is in `ios/`. It is SwiftUI and WKWebView. It bundles these pages and serves them on `127.0.0.1` inside the phone, so they work with no outside server and the camera is allowed to start. The server accepts only loopback connections.
 
-The app asks for the camera and microphone for Go Live, opens the iOS share sheet when the page calls `window.webkit.messageHandlers.rosesShare`, and plays a haptic tap when the page calls `window.webkit.messageHandlers.rosesHaptic`. It sets `window.ROSES_IOS_APP = true` before the page scripts run.
+The app asks for the camera and microphone for Go Live. Those permission strings say the picture and sound are for people watching, and that watching a live does not use the camera. It opens the iOS share sheet when the page calls `window.webkit.messageHandlers.rosesShare`, and plays a haptic tap when the page calls `window.webkit.messageHandlers.rosesHaptic`. It sets `window.ROSES_IOS_APP = true` before the page scripts run.
 
-`.github/workflows/ios-app-store.yml` runs on `macos-latest` when you start it by hand or push a `v*` tag. It installs XcodeGen, copies the website into the app, signs with your Apple Distribution certificate and provisioning profile, and uploads the `.ipa` to App Store Connect for TestFlight.
+`ios/copy-web.sh` copies the site into the app, including `live-net.js`, and stops if a required file is missing. The phone serves those files on `127.0.0.1` only. App Transport Security allows that loopback HTTP so the bundled pages can load, and still does not allow arbitrary web loads. The page uses the safe area for the status bar, the home indicator, stories, and the live room. The privacy manifest lists the display name and live room text as data sent off the device for public live. It is not linked to an account and it is not used for tracking.
+
+`.github/workflows/ios-app-store.yml` runs on `macos-latest` only when you start it by hand or push a `v*` tag. It installs XcodeGen, copies the website into the app, signs with your Apple Distribution certificate and provisioning profile, and uploads the `.ipa` to App Store Connect for TestFlight. Opening a pull request does not start it.
 
 The steps to create the API key, the certificate, and the GitHub secrets are in [APP_STORE_SETUP.md](APP_STORE_SETUP.md).
