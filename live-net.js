@@ -564,7 +564,8 @@
       name: plain(msg.name, 40) || "Creator",
       handle: String(msg.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
       text: text,
-      at: Number(msg.at) || Date.now()
+      at: Number(msg.at) || Date.now(),
+      from: plain(msg.from, 40)
     };
     var chatHook = host && host.roomId === roomId ? host.hooks.onChat : watch.hooks.onChat;
     if (chatHook) try { chatHook(chat); } catch (e2) {}
@@ -933,12 +934,78 @@ function peerUp(pc) {
     if (watch.hooks.onStatus) watch.hooks.onStatus(poolStatus() === "offline" ? "offline" : "joining");
     pokeJoin();
     watch.joinTimer = setInterval(pokeJoin, 3000);
+    watch.frameTimer = setInterval(readFrames, 1000);
+  }
+  function readFrames() {
+    if (!watch || watch.closed || !watch.pc || !watch.pc.getStats) return;
+    watch.pc.getStats().then(function (stats) {
+      if (!watch || watch.closed) return;
+      var frames = 0;
+      stats.forEach(function (report) {
+        if (report.type !== "inbound-rtp") return;
+        if (report.kind !== "video" && report.mediaType !== "video") return;
+        if (typeof report.framesDecoded === "number") frames = Math.max(frames, report.framesDecoded);
+      });
+      if (watch.hooks.onFrames) {
+        try { watch.hooks.onFrames(frames); } catch (e) {}
+      }
+    }).catch(function () {});
+  }
+  function retryWatch() {
+    if (!watch || watch.closed) return false;
+    watch.full = false;
+    watch.gotTrack = false;
+    watch.tries = 0;
+    watch.inbound = null;
+    resetWatchPc();
+    if (watch.hooks.onStatus) watch.hooks.onStatus(poolStatus() === "offline" ? "offline" : "joining");
+    pokeJoin();
+    return true;
+  }
+  function replaceHostStream(stream, mode) {
+    if (!host || host.closed || !stream || !stream.getTracks) return null;
+    host.stream = stream;
+    if (mode === "camera" || mode === "studio") host.meta.mode = mode;
+    var rejoin = false;
+    var ids = Object.keys(host.peers);
+    var tracks = stream.getTracks();
+    for (var i = 0; i < ids.length; i++) {
+      var peer = host.peers[ids[i]];
+      if (!peer || !peer.pc || !peer.pc.getSenders) continue;
+      var senders = peer.pc.getSenders();
+      var missing = false;
+      var t;
+      for (t = 0; t < tracks.length; t++) {
+        var found = false;
+        for (var s = 0; s < senders.length; s++) {
+          if (senders[s].track && senders[s].track.kind === tracks[t].kind) found = true;
+        }
+        if (!found) missing = true;
+      }
+      if (missing) {
+        try { peer.pc.close(); } catch (e) {}
+        delete host.peers[ids[i]];
+        rejoin = true;
+        continue;
+      }
+      for (t = 0; t < tracks.length; t++) {
+        for (var s2 = 0; s2 < senders.length; s2++) {
+          if (!senders[s2].track || senders[s2].track.kind !== tracks[t].kind || !senders[s2].replaceTrack) continue;
+          var pending = senders[s2].replaceTrack(tracks[t]);
+          if (pending && pending.catch) pending.catch(function () {});
+        }
+      }
+    }
+    if (rejoin) reportViewers();
+    scheduleInfo();
+    return { rejoin: rejoin };
   }
   function endWatch() {
     if (!watch) return;
     var current = watch;
     current.closed = true;
     if (current.joinTimer) clearInterval(current.joinTimer);
+    if (current.frameTimer) clearInterval(current.frameTimer);
     watch = null;
     if (pool && current.hostId) {
       pool.publish(topic(current.roomId, "signal"), JSON.stringify({
@@ -1017,8 +1084,10 @@ function peerUp(pc) {
     openDirectory: openDirectory,
     beginHost: beginHost,
     updateHost: updateHost,
+    replaceHostStream: replaceHostStream,
     endHost: endHost,
     beginWatch: beginWatch,
+    retryWatch: retryWatch,
     endWatch: endWatch,
     sendChat: sendChat,
     sendRose: sendRose

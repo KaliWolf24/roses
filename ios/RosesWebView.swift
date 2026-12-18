@@ -241,6 +241,7 @@ struct RosesWebView: UIViewRepresentable {
         private var server: LocalWebServer?
         private let proxy = ScriptProxy()
         private weak var webView: WKWebView?
+        private var showedLoadError = false
 
         override init() {
             super.init()
@@ -280,6 +281,8 @@ struct RosesWebView: UIViewRepresentable {
             webView.backgroundColor = cream
             webView.scrollView.backgroundColor = cream
             webView.scrollView.contentInsetAdjustmentBehavior = .never
+            webView.scrollView.bounces = false
+            webView.scrollView.keyboardDismissMode = .interactive
             if #available(iOS 16.4, *) {
                 webView.isInspectable = false
             }
@@ -291,6 +294,12 @@ struct RosesWebView: UIViewRepresentable {
         private func loadWebApp(into webView: WKWebView) {
             guard let root = Self.webRoot() else {
                 webView.loadHTMLString(Self.notice("The app files are not in this build."), baseURL: nil)
+                return
+            }
+            let required = ["index.html", "app.js", "live-net.js", "styles.css", "clips.js", "support.js"]
+            let missing = required.filter { !FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
+            if !missing.isEmpty {
+                webView.loadHTMLString(Self.notice("This build is missing public live files: \(missing.joined(separator: ", "))."), baseURL: nil)
                 return
             }
             let server = LocalWebServer(root: root)
@@ -379,6 +388,24 @@ struct RosesWebView: UIViewRepresentable {
             return top
         }
 
+        private func showLoadError(on webView: WKWebView) {
+            if showedLoadError { return }
+            showedLoadError = true
+            webView.loadHTMLString(Self.notice("Roses could not load its pages from this device."), baseURL: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+            showLoadError(on: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+            if webView.url == nil { showLoadError(on: webView) }
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url, Self.shouldOpenOutside(url) {
                 UIApplication.shared.open(url)
@@ -400,7 +427,12 @@ struct RosesWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            decisionHandler(.grant)
+            switch type {
+            case .camera, .microphone, .cameraAndMicrophone:
+                decisionHandler(.grant)
+            @unknown default:
+                decisionHandler(.prompt)
+            }
         }
 
         private static func shouldOpenOutside(_ url: URL) -> Bool {

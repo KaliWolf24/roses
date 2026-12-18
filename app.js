@@ -63,7 +63,7 @@
   };
 
   var state = null;
-  var ui = { q: "", tag: "", draft: "", navKey: "", fileHost: null, focusComposer: false };
+  var ui = { q: "", tag: "", draft: "", navKey: "", fileHost: null, focusComposer: false, liveSort: "new", holdStoryRefresh: false };
   var pending = { file: null };
   var playerList = [];
   var progressMap = {};
@@ -115,6 +115,15 @@
     } catch (e) {
       return "";
     }
+  }
+  function untilLabel(ts) {
+    var delta = Number(ts) - Date.now();
+    if (delta < 0) return "Started";
+    var mins = Math.round(delta / 60000);
+    if (mins < 90) return "In " + Math.max(1, mins) + " min";
+    var hours = Math.round(mins / 60);
+    if (hours < 36) return "In " + hours + " hr";
+    return "In " + Math.round(hours / 24) + " days";
   }
   function formatDuration(ms) {
     var s = Math.max(0, Math.floor(ms / 1000));
@@ -232,7 +241,8 @@
       boards: [],
       pins: [],
       comments: {},
-      reactions: {}
+      reactions: {},
+      seenStories: []
     };
   }
   function hydrate(data) {
@@ -255,6 +265,7 @@
     data.pins = data.pins || [];
     data.comments = data.comments || {};
     data.reactions = data.reactions || {};
+    data.seenStories = Array.isArray(data.seenStories) ? data.seenStories : [];
     return data;
   }
   function load() {
@@ -498,6 +509,7 @@
   }
   function homeTab() {
     var r = route();
+    if (r.name === "watch") return "live";
     if (r.name === "v") return "foryou";
     if (r.name === "home" && r.a === "following") return "following";
     if (r.name === "home" && r.a === "live") return "live";
@@ -505,7 +517,7 @@
   }
   function navId() {
     var r = route();
-    if (r.name === "home" || r.name === "v") return "home";
+    if (r.name === "home" || r.name === "v" || r.name === "watch") return "home";
     if (r.name === "feed" || r.name === "p") return "feed";
     if (r.name === "boards") return "boards";
     if (r.name === "groups" || r.name === "group") return "groups";
@@ -590,7 +602,7 @@
   function fillTopbar() {
     var r = route();
     var left = "";
-    if (r.name === "home" || r.name === "v") {
+    if (r.name === "home" || r.name === "v" || r.name === "watch") {
       var tab = homeTab();
       left = '<div class="seg" role="tablist">' +
         '<a role="tab" href="#/home" aria-selected="' + (tab === "foryou" ? "true" : "false") + '">For You</a>' +
@@ -606,7 +618,7 @@
       left = '<h1 class="top-title">' + title + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
-    var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search Roses" placeholder="Search clips, creators, tags"></label>';
+    var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search Roses" placeholder="Search clips, notes, groups, lives"></label>';
     var postBtn = (r.name === "home" || r.name === "v") ? '<button type="button" class="btn btn-quiet" data-action="new-video">Post</button>' : "";
     document.getElementById("topbar").innerHTML = left + search + '<span class="spacer"></span>' + postBtn +
       '<span class="mobile-tools"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
@@ -723,7 +735,7 @@
     if (reach === "listing") return "Listing…";
     return "Starting…";
   }
-  function roomsForList() {
+  function listedRooms() {
     var out = [];
     var index = {};
     if (liveSession) {
@@ -751,42 +763,92 @@
       if (index[room.id]) {
         index[room.id].viewers = Math.max(index[room.id].viewers || 0, room.viewers || 0);
         if (room.hostId) index[room.id].hostId = room.hostId;
+        if (room.mode) index[room.id].mode = room.mode;
         index[room.id].reach = "public";
         continue;
       }
       if (liveSession && liveSession.hostId && room.hostId === liveSession.hostId) continue;
       out.push(room);
     }
-    out.sort(function (a, b) { return (b.startedAt || 0) - (a.startedAt || 0); });
+    return out;
+  }
+  function roomsForList() {
+    var out = listedRooms();
+    var q = String(ui.q || "").replace(/^#/, "").trim().toLowerCase();
+    if (q) {
+      out = out.filter(function (room) {
+        var blob = (room.title || "") + " " + (room.name || "") + " " + (room.handle || "") + " " + (room.mode || "");
+        return blob.toLowerCase().indexOf(q) >= 0;
+      });
+    }
+    if (ui.liveSort === "viewers") {
+      out.sort(function (a, b) {
+        var av = (a.viewers || 0) + 1;
+        var bv = (b.viewers || 0) + 1;
+        if (bv !== av) return bv - av;
+        return (b.startedAt || 0) - (a.startedAt || 0);
+      });
+    } else {
+      out.sort(function (a, b) { return (b.startedAt || 0) - (a.startedAt || 0); });
+    }
     return out;
   }
   function liveCardHTML(room) {
     var mine = !!(room.mine || (liveSession && room.id === liveSession.roomId));
     var action = mine ? "resume-live" : "watch-live";
     var person = { name: room.name, handle: room.handle, accent: room.accent || "crimson", avatar: room.avatar || 0 };
-    var status = mine ? mineStatusLine(room.reach, room.viewers) : ((room.viewers || 0) + 1) + " watching";
-    var clock = mine && liveSession ? '<span data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + "</span> · " : "";
+    var cap = viewerCap();
+    var watching = (room.viewers || 0) + 1;
+    var picture = (room.viewers || 0) >= cap ? "Picture full · chat open" : "Picture open";
+    var status = mine ? mineStatusLine(room.reach, room.viewers) : (watching + " watching · " + picture);
+    var clock = mine && liveSession ? '<span data-live-clock>' + formatDuration(Date.now() - liveSession.startedAt) + "</span> · " : (room.startedAt ? ago(room.startedAt) + " · " : "");
+    var mode = room.mode === "camera" ? "Camera" : "Live Studio";
     var label = (mine ? "Your live, " : "Watch ") + (room.name || "Creator");
-    return '<button type="button" class="live-card" data-action="' + action + '" data-room="' + esc(room.id) + '" aria-label="' + esc(label) + '">' +
+    var share = room.id && room.id !== "local-room"
+      ? '<button type="button" class="btn btn-quiet live-share" data-action="copy-link" data-url="' + esc(linkFor("#/watch/" + room.id)) + '">Copy link</button>'
+      : "";
+    return '<article class="live-card"><button type="button" class="live-card-open" data-action="' + action + '" data-room="' + esc(room.id) + '" aria-label="' + esc(label) + '">' +
       '<span class="live-card-face">' + avatarSVG(person, 72) + "</span>" +
       '<span class="pad"><span class="badge"><span class="live-dot"></span> LIVE</span><span class="live-title">' + esc(room.title || "Roses live") + "</span>" +
-      '<span class="live-who">' + esc(whoLine(room.name, room.handle)) + '</span><span class="live-stat">' + clock + esc(status) + "</span></span></button>";
+      '<span class="live-who">' + esc(whoLine(room.name, room.handle)) + '</span><span class="live-stat">' + clock + esc(mode) + " · " + esc(status) + "</span></span></button>" + share + "</article>";
+  }
+  function liveLimitsHTML() {
+    var sort = ui.liveSort === "viewers" ? "viewers" : "new";
+    var all = listedRooms();
+    var shown = roomsForList();
+    var count = all.length
+      ? (shown.length === all.length ? (all.length === 1 ? "1 live" : all.length + " lives") : (shown.length + " of " + all.length + " lives"))
+      : "";
+    return '<div class="live-limits"><p>Public live is free, and these limits stay: ' + viewerCap() + ' viewers can receive the picture, there is no relay, and some networks can chat without video. Display names are not verified accounts.</p>' +
+      '<div class="row"><button type="button" class="btn ' + (sort === "new" ? "btn-primary" : "btn-quiet") + '" data-action="live-sort" data-sort="new" aria-pressed="' + (sort === "new" ? "true" : "false") + '">Newest</button>' +
+      '<button type="button" class="btn ' + (sort === "viewers" ? "btn-primary" : "btn-quiet") + '" data-action="live-sort" data-sort="viewers" aria-pressed="' + (sort === "viewers" ? "true" : "false") + '">Most watching</button>' +
+      (count ? '<span class="meta">' + esc(count) + "</span>" : "") + "</div></div>";
   }
   function liveTabHTML() {
+    var all = listedRooms();
     var rooms = roomsForList();
-    if (!rooms.length) {
+    var banner = liveLimitsHTML();
+    var routed = route();
+    var waiting = "";
+    if (routed.name === "watch" && routed.a && !(watchSession && watchSession.room && watchSession.room.id === routed.a)) {
+      waiting = '<p class="hint live-dir-note">Opening that live if it is still in the directory. If it ended, it leaves this list.</p>';
+    }
+    if (!all.length) {
       if (liveNetStatus === "connecting") {
-        return '<div class="page-wrap"><div class="empty-state"><h2>Looking for live rooms…</h2><p>The LIVE tab checks the public directory.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+        return banner + waiting + '<div class="page-wrap"><div class="empty-state"><h2>Looking for live rooms…</h2><p>The LIVE tab checks the public directory.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
       }
       if (liveNetStatus === "offline") {
-        return '<div class="page-wrap"><div class="empty-state"><h2>Public lives could not be reached.</h2><p>This network could not open the public live directory. A room started here would stay on this device.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+        return banner + waiting + '<div class="page-wrap"><div class="empty-state"><h2>Public lives could not be reached.</h2><p>This network could not open the public live directory. A room started here would stay on this device.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
       }
-      return '<div class="page-wrap"><div class="empty-state"><h2>No one is live right now.</h2><p>Go Live lists you on this tab for anyone who opens Roses.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
+      return banner + waiting + '<div class="page-wrap"><div class="empty-state"><h2>No one is live right now.</h2><p>Go Live lists you on this tab for anyone who opens Roses.</p><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button></div></div>';
     }
-    var note = "";
-    if (liveNetStatus === "offline") note = '<p class="hint live-dir-note">The public live directory could not be reached from this network. Rooms already open can still be listed until they expire.</p>';
-    else if (liveNetStatus === "connecting") note = '<p class="hint live-dir-note">Checking the public live directory…</p>';
-    return note + '<div class="live-list">' + rooms.map(liveCardHTML).join("") + "</div>";
+    var note = waiting;
+    if (liveNetStatus === "offline") note += '<p class="hint live-dir-note">The public live directory could not be reached from this network. Rooms already open can still be listed until they expire.</p>';
+    else if (liveNetStatus === "connecting") note += '<p class="hint live-dir-note">Checking the public live directory…</p>';
+    if (!rooms.length) {
+      return banner + note + '<div class="page-wrap"><div class="empty-state"><h2>No live matches that search.</h2><button type="button" class="btn btn-quiet" data-action="clear-search">Clear search</button></div></div>';
+    }
+    return banner + note + '<div class="live-list">' + rooms.map(liveCardHTML).join("") + "</div>";
   }
   function homeHTML() {
     if (homeTab() === "live") return liveTabHTML();
@@ -804,6 +866,7 @@
   }
 
   function feedPosts() {
+    var followingOnly = route().name === "feed" && route().a === "following";
     return state.posts.filter(function (p) {
       if (p.replyTo) return false;
       if (p.groupId && !p.shareToFeed) return false;
@@ -811,6 +874,11 @@
         var page = findPage(p.pageId);
         var own = page && page.ownerId === "me";
         if (!own && state.pageFollows.indexOf(p.pageId) < 0) return false;
+      }
+      if (followingOnly) {
+        var authorOk = p.authorId === "me" || state.follows.indexOf(p.authorId) >= 0;
+        var pageOk = p.pageId && state.pageFollows.indexOf(p.pageId) >= 0;
+        if (!authorOk && !pageOk) return false;
       }
       if (ui.tag) {
         var tags = p.tags || [];
@@ -875,24 +943,42 @@
       (replies ? '<div class="replies">' + replies + "</div>" : "") +
       '<form class="reply-form" data-form="reply"><input type="hidden" name="replyTo" value="' + esc(p.id) + '"><input name="text" maxlength="500" aria-label="Reply" placeholder="Write a reply"><button class="btn btn-quiet" type="submit">Reply</button></form></article>';
   }
+  function authorStoriesSeen(id) {
+    var stories = storiesByAuthor(id);
+    if (!stories.length) return false;
+    var seen = state.seenStories || [];
+    for (var i = 0; i < stories.length; i++) if (seen.indexOf(stories[i].id) < 0) return false;
+    return true;
+  }
   function storiesBar() {
     var mine = storiesByAuthor("me");
+    var mineSeen = authorStoriesSeen("me") ? " seen" : "";
     var yours = '<div class="story"><button type="button" data-action="story-add" aria-label="Add your story"><span class="story-ring add">' + icon("plus") + '</span></button><span>Your story</span></div>';
     if (mine.length) {
-      yours = '<div class="story"><button type="button" data-action="story-open" data-author="me" aria-label="Open your story"><span class="story-ring"><span class="avatar">' + avatarSVG(getMe(), 64) + '</span></span></button><button type="button" data-action="story-add">Add</button></div>';
+      yours = '<div class="story"><button type="button" data-action="story-open" data-author="me" aria-label="Open your story"><span class="story-ring' + mineSeen + '"><span class="avatar">' + avatarSVG(getMe(), 64) + '</span></span></button><button type="button" data-action="story-add">Add</button></div>';
     }
     var rest = storyAuthors().filter(function (id) { return id !== "me"; }).map(function (id) {
       var p = profile(id);
       if (!p) return "";
-      return '<button type="button" class="story" data-action="story-open" data-author="' + esc(id) + '"><span class="story-ring"><span class="avatar">' + avatarSVG(p, 64) + "</span></span><span>" + esc(p.name || "Roses") + "</span></button>";
+      var seen = authorStoriesSeen(id) ? " seen" : "";
+      return '<button type="button" class="story" data-action="story-open" data-author="' + esc(id) + '"><span class="story-ring' + seen + '"><span class="avatar">' + avatarSVG(p, 64) + "</span></span><span>" + esc(p.name || "Roses") + "</span></button>";
     }).join("");
     return '<div class="stories" aria-label="Stories">' + yours + rest + "</div>";
   }
   function feedHTML() {
+    var following = route().name === "feed" && route().a === "following";
     var posts = feedPosts();
-    var list = posts.length ? posts.map(postCard).join("") : '<div class="empty-state"><h2>No notes match.</h2><p>Write the first line, or clear the search.</p></div>';
-    return '<div class="page-wrap">' + storiesBar() +
-      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><button class="btn btn-primary" type="submit">Post</button></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
+    var list = "";
+    if (!posts.length && following && !ui.q) {
+      var followingRoses = state.follows.indexOf("roses") >= 0;
+      list = '<div class="empty-state"><h2>No notes from people you follow.</h2><p>Follow a creator, or write a note here. Your own notes stay in Following.</p>' +
+        (followingRoses ? "" : '<button type="button" class="btn btn-primary" data-action="follow" data-id="roses" data-follow="roses">Follow Roses</button>') + "</div>";
+    } else if (!posts.length) {
+      list = '<div class="empty-state"><h2>No notes match.</h2><p>Write the first line, or clear the search.</p></div>';
+    } else list = posts.map(postCard).join("");
+    var tabs = '<div class="subtabs"><a class="' + (following ? "" : "active") + '" href="#/feed">All notes</a><a class="' + (following ? "active" : "") + '" href="#/feed/following">Following</a></div>';
+    return '<div class="page-wrap">' + storiesBar() + tabs +
+      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><button class="btn btn-primary" type="submit">Post</button><span id="composer-count" class="meta"></span></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
       list + "</div>";
   }
 
@@ -933,7 +1019,8 @@
     var chips = '<a class="board-chip' + (!selected ? " active" : "") + '" href="#/boards"><strong>Discovery</strong><span class="meta">Clips and photos</span></a>' +
       state.boards.map(function (b) {
         var n = state.pins.filter(function (p) { return p.boardId === b.id; }).length;
-        return '<a class="board-chip' + (selected && selected.id === b.id ? " active" : "") + '" href="#/boards/' + esc(b.id) + '"><strong>' + esc(b.name) + "</strong><span class=\"meta\">" + n + (n === 1 ? " pin" : " pins") + "</span></a>";
+        var about = b.description ? " · " + esc(String(b.description).slice(0, 48)) : "";
+      return '<a class="board-chip' + (selected && selected.id === b.id ? " active" : "") + '" href="#/boards/' + esc(b.id) + '"><strong>' + esc(b.name) + "</strong><span class=\"meta\">" + n + (n === 1 ? " pin" : " pins") + about + "</span></a>";
       }).join("");
     var tiles = "";
     if (selected) {
@@ -955,15 +1042,21 @@
     return '<div class="wide-wrap"><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Boards</h2><button type="button" class="btn btn-primary" data-action="new-board">New board</button></div><div class="board-row">' + chips + "</div>" + tools + tiles + "</div>";
   }
 
-  function groupsHTML() {
-    var groups = state.groups.filter(function (g) { return textHas(ui.q, g.name + " " + g.description); });
-    var cards = groups.map(function (g) {
+  function groupCardHTML(g) {
       var n = memberCount(g.id);
       var joined = isMember(g.id);
       var members = n === 0 ? "No members yet" : (n === 1 ? "1 member" : n + " members");
       return '<article class="group-card"><div class="accent-bar accent-' + esc(g.accent || "crimson") + '"></div><h3><a href="#/group/' + esc(g.id) + '">' + esc(g.name) + "</a></h3><p>" + esc(g.description || "") + '</p><p class="meta">' + members + '</p><button type="button" class="btn ' + (joined ? "btn-quiet" : "btn-primary") + '" data-action="join-group" data-id="' + esc(g.id) + '">' + (joined ? "Leave" : "Join") + "</button></article>";
-    }).join("");
-    return '<div class="wide-wrap"><div class="subtabs"><a class="active" href="#/groups">Groups</a><a href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Groups</h2><button type="button" class="btn btn-primary" data-action="new-group">New group</button></div><div class="cards">' + (cards || '<p class="empty">No groups match.</p>') + "</div></div>";
+  }
+  function groupsHTML() {
+    var groups = state.groups.filter(function (g) { return textHas(ui.q, g.name + " " + g.description); });
+    var joined = [];
+    var rest = [];
+    groups.forEach(function (g) { (isMember(g.id) ? joined : rest).push(g); });
+    var yours = joined.length ? '<h3 class="section-label">Your groups</h3><div class="cards">' + joined.map(groupCardHTML).join("") + "</div>" : "";
+    var discover = rest.length ? '<h3 class="section-label">Discover</h3><div class="cards">' + rest.map(groupCardHTML).join("") + "</div>" : "";
+    var empty = !groups.length ? '<p class="empty">No groups match.</p>' : "";
+    return '<div class="wide-wrap"><div class="subtabs"><a class="active" href="#/groups">Groups</a><a href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Groups</h2><button type="button" class="btn btn-primary" data-action="new-group">New group</button></div>' + yours + discover + empty + "</div>";
   }
   function eventsHTML() {
     var events = state.events.filter(function (ev) { return textHas(ui.q, ev.name + " " + (ev.details || "") + " " + (ev.where || "")); }).sort(function (a, b) { return a.when - b.when; });
@@ -972,7 +1065,7 @@
       var interested = rsvpCount(ev.id, "interested");
       var mine = state.rsvps[ev.id] || "";
       var del = ev.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-event" data-id="' + esc(ev.id) + '">Remove</button>' : "";
-      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + '</p><p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + del + "</div></article>";
+      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + '</p><p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + del + "</div></article>";
     }).join("");
     return '<div class="wide-wrap"><div class="subtabs"><a href="#/groups">Groups</a><a class="active" href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Events</h2><button type="button" class="btn btn-primary" data-action="new-event">New event</button></div><div class="cards">' + cards + "</div></div>";
   }
@@ -1042,6 +1135,7 @@
     var following = followingCount(person.id);
     var friends = person.id === "me" ? state.friendIds.length : 0;
     var actions = "";
+    var profileUrl = linkFor(personHref(person));
     if (person.id === "me") {
       actions = '<a class="btn btn-primary" href="#/profile/edit">Edit profile</a><button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot"></span>Go Live</button>';
       if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-neon" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
@@ -1050,6 +1144,7 @@
       actions = '<button type="button" class="btn ' + (on ? "btn-quiet" : "btn-primary") + '" data-action="follow" data-id="' + esc(person.id) + '" data-follow="' + esc(person.id) + '">' + (on ? "Following" : "Follow") + "</button>";
       if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-neon" data-action="support-open" data-who="' + esc(person.id) + '" data-external-support="1">Donate / Support</button>';
     }
+    actions += '<button type="button" class="btn btn-quiet" data-action="system-share" data-url="' + esc(profileUrl) + '">Share profile</button>';
     var tabs = ["videos", "posts", "media", "boards"].map(function (name) {
       var label = name === "videos" ? "Videos" : name.charAt(0).toUpperCase() + name.slice(1);
       if (name === "videos") label = "Videos";
@@ -1098,8 +1193,10 @@
         groupsLine = '<p class="meta">Groups · ' + joined.map(function (g) { return '<a href="#/group/' + esc(g.id) + '">' + esc(g.name) + "</a>"; }).join(", ") + "</p>";
       }
     }
+    var videoN = state.videos.filter(function (v) { return v.authorId === person.id; }).length;
     var friendStat = person.id === "me" ? '<div><strong>' + friends + '</strong><span>Friends</span></div>' : "";
-    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + '</p><div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
+    var videoStat = '<div><strong>' + videoN + '</strong><span>Videos</span></div>';
+    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + '</p><div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + videoStat + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
   }
   function editorHTML() {
     var me = getMe();
@@ -1133,7 +1230,7 @@
 
   function viewHTML() {
     var r = route();
-    if (r.name === "home" || r.name === "v") return homeHTML();
+    if (r.name === "home" || r.name === "v" || r.name === "watch") return homeHTML();
     if (r.name === "feed" || r.name === "p") return feedHTML();
     if (r.name === "boards") return boardsHTML();
     if (r.name === "group") return groupHTML(r.a);
@@ -1420,6 +1517,7 @@
     view.innerHTML = viewHTML();
     if (homeTab() === "live") liveListSig = liveSig();
     afterPaint(gen, keep, sv, ss);
+    updateComposerCount();
   }
   function renderAll() {
     clearTimeout(searchTimer);
@@ -1444,6 +1542,8 @@
     else if (r.name === "groups" || r.name === "group") document.title = "Groups · Roses";
     else if (r.name === "people" || r.name === "page") document.title = "People · Roses";
     else if (r.name === "profile" || r.name === "u") document.title = "Profile · Roses";
+    else if (r.name === "watch") document.title = "Live · Roses";
+    maybeOpenRoutedWatch();
   }
   function goHome() {
     ui.scrollWant = 0;
@@ -1584,9 +1684,9 @@
     copyText(url).then(function () { toast("Link copied"); });
   }
 
-  function setReaction(entity, type) {
+  function setReaction(entity, type, forceOn) {
     var bag = state.reactions[entity] || {};
-    if (bag.me === type) delete bag.me;
+    if (bag.me === type && !forceOn) delete bag.me;
     else bag.me = type;
     if (!bag.me) delete state.reactions[entity];
     else state.reactions[entity] = bag;
@@ -1631,7 +1731,7 @@
     var camNote = canUseCamera()
       ? "If you allow it, this browser can use your camera and microphone. If you decline, or none is available, the Roses Live Studio is used instead."
       : "This page is not allowed to open a camera. It needs localhost or HTTPS. The Roses Live Studio will be used.";
-    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' Starting lists this room on the LIVE tab so anyone can watch and chat.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
+    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' Starting lists this room on the LIVE tab so anyone can watch and chat. The name they see is the display name in this browser. It is not a verified account. Up to ' + viewerCap() + ' viewers can receive the picture, and there is no relay.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
   }
   function canUseCamera() {
     if (location.protocol === "file:") return false;
@@ -1639,12 +1739,26 @@
     var secure = window.isSecureContext || location.protocol === "https:" || host === "localhost" || host === "127.0.0.1";
     return !!(secure && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
-  function detectCamera() {
-    if (!canUseCamera()) return Promise.resolve(false);
-    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve(true);
-    return navigator.permissions.query({ name: "camera" }).then(function (status) {
-      return status.state !== "denied";
-    }).catch(function () { return true; });
+  function requestCapture() {
+    if (!canUseCamera()) return Promise.reject(new Error("insecure"));
+    var attempts = [
+      { video: { facingMode: "user" }, audio: true },
+      { video: true, audio: true },
+      { video: { facingMode: "user" }, audio: false },
+      { video: true, audio: false }
+    ];
+    function next(i) {
+      if (i >= attempts.length) return Promise.reject(new Error("denied"));
+      return navigator.mediaDevices.getUserMedia(attempts[i]).catch(function () { return next(i + 1); });
+    }
+    return next(0);
+  }
+  function releaseStudio(session) {
+    if (!session) return;
+    if (session.paintTimer) clearInterval(session.paintTimer);
+    session.paintTimer = 0;
+    if (session.studioStream && session.studioStream !== session.stream) stopTracks(session.studioStream);
+    session.studioStream = null;
   }
   function roomShellHTML(opts) {
     var support = "";
@@ -1652,22 +1766,28 @@
       support = '<button type="button" class="btn btn-neon" data-action="support-open" data-who="me" data-external-support="1">Donate / Support</button>';
     }
     var media = opts.host
-      ? '<video id="live-preview" data-keep-muted playsinline autoplay muted hidden></video><canvas id="live-canvas" width="540" height="960"></canvas>'
-      : '<video id="watch-video" playsinline autoplay></video>';
+      ? '<video id="live-preview" data-keep-muted playsinline webkit-playsinline autoplay muted hidden></video><canvas id="live-canvas" width="540" height="960"></canvas>'
+      : '<video id="watch-video" playsinline webkit-playsinline autoplay></video>';
+    var link = opts.roomId
+      ? '<button type="button" class="btn btn-quiet" data-action="copy-link" data-url="' + esc(linkFor("#/watch/" + opts.roomId)) + '" style="color:white;border-color:rgba(255,255,255,.4)">Copy link</button>'
+      : "";
     var tools = opts.host
       ? '<button type="button" class="btn btn-quiet" data-action="min-live" style="color:white;border-color:rgba(255,255,255,.4)">Minimize</button><button type="button" class="btn btn-end" data-action="end-live">End</button>'
       : '<button type="button" class="btn btn-end" data-action="leave-live">Leave</button>';
     var extra = opts.host
-      ? '<button type="button" class="btn btn-primary" id="save-highlight" data-action="save-highlight">Save highlight</button><button type="button" class="btn btn-quiet" id="mic-btn" data-action="toggle-mic" hidden style="color:white">Mic on</button>'
-      : '<button type="button" class="btn btn-quiet" id="watch-sound" data-action="watch-sound" hidden style="color:white;border-color:rgba(255,255,255,.4)">Turn sound on</button>';
+      ? '<button type="button" class="btn btn-primary" id="save-highlight" data-action="save-highlight">Save highlight</button><button type="button" class="btn btn-quiet" id="mic-btn" data-action="toggle-mic" hidden style="color:white;border-color:rgba(255,255,255,.4)">Mic on</button>'
+      : '<button type="button" class="btn btn-quiet" id="watch-sound" data-action="watch-sound" hidden style="color:white;border-color:rgba(255,255,255,.4)">Turn sound on</button><button type="button" class="btn btn-quiet" id="watch-retry" data-action="watch-retry" hidden style="color:white;border-color:rgba(255,255,255,.4)">Try picture again</button>';
+    var frames = opts.host ? "" : '<p id="watch-frames" class="live-note">No picture frames yet. Chat still works if the direct connection is blocked.</p>';
     return '<section class="live-studio" role="dialog" aria-label="Live room"><div class="live-stage">' + media +
       '<div id="burst-layer"></div>' +
       '<div class="live-top"><span class="badge"><span class="live-dot"></span> LIVE</span><span id="live-who"></span><span data-live-clock>' + formatDuration(opts.elapsed || 0) + '</span><span id="live-watching">1 watching</span>' + tools + '</div>' +
       '<p id="live-mode-label" class="live-mode">' + esc(opts.label || "") + '</p>' +
       '<div class="live-bottom"><div id="live-chat" class="live-chat" aria-live="polite">' + (opts.chat || "") + '</div>' +
-      '<form class="chat-form" data-form="chat"><label class="sr" for="chat-text">Message</label><input id="chat-text" name="text" maxlength="280" placeholder="Say something"><button class="btn btn-primary" type="submit">Send</button></form>' +
+      '<form class="chat-form" data-form="chat"><label class="sr" for="chat-text">Message</label><input id="chat-text" name="text" maxlength="280" placeholder="Say something. Names are not verified."><button class="btn btn-primary" type="submit">Send</button></form>' +
       '<div class="live-actions"><button type="button" class="btn btn-quiet" data-action="live-rose" style="color:white;border-color:rgba(255,255,255,.4)">Rose <span id="live-rose-count">' + (opts.roses || 0) + '</span></button>' +
-      extra + support + "</div>" +
+      '<button type="button" class="btn btn-quiet" data-action="live-fullscreen" style="color:white;border-color:rgba(255,255,255,.4)">Full screen</button>' +
+      extra + link + support + "</div>" +
+      frames +
       '<p id="live-note" class="live-note">' + esc(opts.note || "") + "</p></div></div></section>";
   }
   function chatItemHTML(item) {
@@ -1676,7 +1796,17 @@
       var p = profile(item && item.authorId) || getMe();
       name = (p && p.name) || "Creator";
     }
-    return "<p><strong>" + esc(name) + "</strong> " + esc(item && item.text || "") + "</p>";
+    var from = item && item.from || "";
+    var mine = from === "me";
+    var isHost = false;
+    if (liveSession && !watchSession) isHost = mine || !!(liveSession.hostId && from === liveSession.hostId);
+    else if (watchSession && watchSession.room && watchSession.room.hostId) isHost = from === watchSession.room.hostId;
+    var when = item && item.at ? ago(item.at) : "";
+    var cls = "chat-line" + (mine ? " mine" : "") + (isHost ? " host" : "");
+    return '<p class="' + cls + '"><strong>' + esc(name) + "</strong>" +
+      (isHost ? ' <span class="chat-role">Host</span>' : "") +
+      (when ? ' <span class="chat-time">' + esc(when) + "</span>" : "") +
+      " " + esc(item && item.text || "") + "</p>";
   }
   function setLiveLabel(text) {
     var el = document.getElementById("live-mode-label");
@@ -1727,6 +1857,7 @@
     root.className = "live-open";
     root.innerHTML = roomShellHTML({
       host: true,
+      roomId: liveSession.roomId,
       elapsed: Date.now() - liveSession.startedAt,
       roses: liveSession.roses || 0,
       chat: (liveSession.chat || []).map(chatItemHTML).join(""),
@@ -1900,30 +2031,39 @@
     syncPlayback();
     syncDirectory();
     if (homeTab() === "live") fillView({ keepScroll: true });
-    detectCamera().then(function (ok) {
-      if (!liveSession || liveSession !== session) return;
-      if (!ok) { beginCanvas(session); return; }
-      var timed = false;
-      var timer = setTimeout(function () {
-        timed = true;
-        beginCanvas(session);
-      }, 2500);
-      navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (stream) {
-        if (!liveSession || liveSession !== session || session.visualReady) {
-          stream.getTracks().forEach(function (t) { t.stop(); });
-          return;
-        }
-        clearTimeout(timer);
-        if (timed) {
-          stream.getTracks().forEach(function (t) { t.stop(); });
-          return;
-        }
-        attachCamera(stream);
-      }).catch(function () {
-        if (timed) return;
-        clearTimeout(timer);
-        beginCanvas(session);
-      });
+    if (!canUseCamera()) {
+      beginCanvas(session);
+      return;
+    }
+    var timer = setTimeout(function () {
+      if (!liveSession || liveSession !== session || session.mode === "camera") return;
+      if (!session.visualReady) beginCanvas(session);
+    }, 8000);
+    requestCapture().then(function (stream) {
+      clearTimeout(timer);
+      if (!liveSession || liveSession !== session) {
+        stopTracks(stream);
+        return;
+      }
+      if (session.mode === "camera" && session.stream) {
+        stopTracks(stream);
+        return;
+      }
+      var late = session.publicStarted && session.mode !== "camera";
+      var swapped = null;
+      if (late && window.RosesLiveNet && window.RosesLiveNet.replaceHostStream) {
+        swapped = window.RosesLiveNet.replaceHostStream(stream, "camera");
+      }
+      releaseStudio(session);
+      attachCamera(stream);
+      if (late && swapped && swapped.rejoin) {
+        setLiveNote("The camera is on. Viewers who joined on Live Studio may reconnect for a moment to hear you.");
+      }
+      refreshLiveTab();
+    }).catch(function () {
+      clearTimeout(timer);
+      if (!liveSession || liveSession !== session || session.visualReady) return;
+      beginCanvas(session);
     });
   }
   function minLive() {
@@ -2021,8 +2161,9 @@
     session.chat.push(item);
     var chat = document.getElementById("live-chat");
     if (chat) {
+      var near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 64;
       chat.insertAdjacentHTML("beforeend", chatItemHTML(item));
-      chat.scrollTop = chat.scrollHeight;
+      if (near || chat.childElementCount < 3) chat.scrollTop = chat.scrollHeight;
     }
   }
   function liveSig() {
@@ -2030,7 +2171,7 @@
     var rooms = roomsForList();
     for (var i = 0; i < rooms.length; i++) {
       var room = rooms[i];
-      parts.push(room.id, room.title, room.name, room.handle, room.viewers, room.reach || "", room.mine ? "1" : "0");
+      parts.push(room.id, room.title, room.name, room.handle, room.viewers, room.reach || "", room.mine ? "1" : "0", room.mode || "");
     }
     return parts.join("\n");
   }
@@ -2068,6 +2209,7 @@
           }
         }
         refreshLiveTab();
+        maybeOpenRoutedWatch();
       });
     } else if (!need && dirUnsub) {
       dirUnsub();
@@ -2096,6 +2238,8 @@
       setLiveLabel("Connecting to the picture…");
       setLiveNote("Joining this public live.");
     }
+    var retry = document.getElementById("watch-retry");
+    if (retry) retry.hidden = !(state === "dropped" || state === "novideo" || state === "full");
   }
   function attachWatchStream() {
     var video = document.getElementById("watch-video");
@@ -2120,6 +2264,7 @@
     root.className = "live-open";
     root.innerHTML = roomShellHTML({
       host: false,
+      roomId: room.id,
       elapsed: Math.max(0, Date.now() - (room.startedAt || Date.now())),
       roses: watchSession.roses || 0,
       chat: (watchSession.chat || []).map(chatItemHTML).join(""),
@@ -2153,7 +2298,7 @@
     var form = document.querySelector("#live-root [data-form='chat']");
     if (form) form.hidden = true;
   }
-  function closeWatch() {
+  function closeWatch(skipNav) {
     if (watchSession && watchSession.clock) clearInterval(watchSession.clock);
     if (window.RosesLiveNet) {
       try { window.RosesLiveNet.endWatch(); } catch (e) {}
@@ -2161,10 +2306,20 @@
     watchSession = null;
     var root = document.getElementById("live-root");
     if (root) { root.innerHTML = ""; root.className = ""; }
+    if (!skipNav && route().name === "watch") {
+      location.hash = "#/home/live";
+      return;
+    }
     syncDirectory();
     syncPlayback();
   }
-  function openWatch(roomId) {
+  function maybeOpenRoutedWatch() {
+    var r = route();
+    if (r.name !== "watch" || !r.a || liveSession) return;
+    if (watchSession && watchSession.room && watchSession.room.id === r.a) return;
+    openWatch(r.a, true);
+  }
+  function openWatch(roomId, quiet) {
     if (liveSession) {
       toast("End your live before watching another.");
       return;
@@ -2172,7 +2327,7 @@
     var room = null;
     for (var i = 0; i < publicRooms.length; i++) if (publicRooms[i].id === roomId) room = publicRooms[i];
     if (!room) {
-      toast("That live has ended.");
+      if (!quiet) toast("That live has ended.");
       return;
     }
     if (watchSession && watchSession.room && watchSession.room.id === room.id && watchSession.netState !== "ended") return;
@@ -2219,7 +2374,15 @@
       },
       onEnded: function () { markWatchEnded(); },
       onFull: function () { applyWatchStatus("full"); },
-      onStatus: function (state) { applyWatchStatus(state); }
+      onStatus: function (state) { applyWatchStatus(state); },
+      onFrames: function (n) {
+        if (!watchSession) return;
+        watchSession.frames = n;
+        var el = document.getElementById("watch-frames");
+        if (!el) return;
+        if (n > 0) el.textContent = "Picture frames: " + n;
+        else el.textContent = "No picture frames yet. Chat still works if the direct connection is blocked.";
+      }
     });
   }
   function pickMime() {
@@ -2329,17 +2492,30 @@
     }, 4000);
   }
 
+  function markStorySeen(id) {
+    if (!id || !state) return;
+    state.seenStories = state.seenStories || [];
+    if (state.seenStories.indexOf(id) >= 0) return;
+    state.seenStories.push(id);
+    if (state.seenStories.length > 400) state.seenStories = state.seenStories.slice(-300);
+    save();
+  }
   function closeStory() {
     if (ui.story && ui.story.raf) cancelAnimationFrame(ui.story.raf);
+    var had = !!ui.story;
     ui.story = null;
     var root = document.getElementById("story-root");
     if (root) root.innerHTML = "";
+    if (!had || ui.holdStoryRefresh) return;
+    var r = route();
+    if (r.name === "feed" || r.name === "p") fillView({ keepScroll: true });
   }
   function paintStory() {
     if (!ui.story) return;
     var stories = storiesByAuthor(ui.story.authorId);
     var story = stories[ui.story.index];
     if (!story) { closeStory(); return; }
+    markStorySeen(story.id);
     var author = profile(story.authorId) || getMe();
     var bars = stories.map(function (s, i) {
       var w = i < ui.story.index || (!motionOK() && i === ui.story.index) ? 100 : 0;
@@ -2641,7 +2817,8 @@
         name: speaker.name || "Creator",
         handle: speaker.handle || "",
         text: msg.slice(0, 280),
-        at: Date.now()
+        at: Date.now(),
+        from: "me"
       };
       pushChat(item);
       if (window.RosesLiveNet) window.RosesLiveNet.sendChat(item);
@@ -2891,7 +3068,26 @@
       var media = e.target.closest(".vmedia");
       if (media && media.closest(".vcard")) {
         var card = media.closest(".vcard");
-        if (card && card._player) card._player.toggle();
+        var nowTap = Date.now();
+        if (nowTap - (card._tapAt || 0) < 320) {
+          if (card._tapTimer) clearTimeout(card._tapTimer);
+          card._tapTimer = 0;
+          card._tapAt = 0;
+          var vid = card.getAttribute("data-video");
+          if (vid) setReaction("video:" + vid, "rose", true);
+          var burst = document.createElement("span");
+          burst.className = "tap-rose";
+          burst.innerHTML = icon("rose");
+          card.appendChild(burst);
+          setTimeout(function () { if (burst.parentNode) burst.parentNode.removeChild(burst); }, 700);
+          return;
+        }
+        card._tapAt = nowTap;
+        if (card._tapTimer) clearTimeout(card._tapTimer);
+        card._tapTimer = setTimeout(function () {
+          card._tapTimer = 0;
+          if (card._player) card._player.toggle();
+        }, 280);
       } else closePops();
       return;
     }
@@ -2943,7 +3139,33 @@
       return;
     }
     if (action === "go-live") { goLive(); return; }
-    if (action === "watch-live") { openWatch(btn.getAttribute("data-room") || ""); return; }
+    if (action === "watch-live") {
+      var watchId = btn.getAttribute("data-room") || "";
+      if (location.hash !== "#/watch/" + watchId) location.hash = "#/watch/" + watchId;
+      else openWatch(watchId);
+      return;
+    }
+    if (action === "live-sort") {
+      ui.liveSort = btn.getAttribute("data-sort") === "viewers" ? "viewers" : "new";
+      fillView({ keepScroll: true });
+      return;
+    }
+    if (action === "watch-retry") {
+      if (window.RosesLiveNet && window.RosesLiveNet.retryWatch) window.RosesLiveNet.retryWatch();
+      applyWatchStatus("joining");
+      return;
+    }
+    if (action === "live-fullscreen") {
+      var stage = document.querySelector(".live-stage");
+      var fsVideo = document.getElementById("watch-video") || document.getElementById("live-preview");
+      if (stage && stage.requestFullscreen) {
+        var asked = stage.requestFullscreen();
+        if (asked && asked.catch) asked.catch(function () {
+          if (fsVideo && fsVideo.webkitEnterFullscreen) fsVideo.webkitEnterFullscreen();
+        });
+      } else if (fsVideo && fsVideo.webkitEnterFullscreen) fsVideo.webkitEnterFullscreen();
+      return;
+    }
     if (action === "leave-live") { closeWatch(); return; }
     if (action === "watch-sound") {
       var watchVideo = document.getElementById("watch-video");
@@ -3164,7 +3386,10 @@
       searchTimer = setTimeout(function () { fillView({ keepScroll: true }); }, 120);
       return;
     }
-    if (e.target.id === "composer") ui.draft = e.target.value;
+    if (e.target.id === "composer") {
+      ui.draft = e.target.value;
+      updateComposerCount();
+    }
     if (e.target.classList && e.target.classList.contains("scrub")) {
       var card = e.target.closest(".vcard");
       if (card && card._player) card._player.seek(Number(e.target.value) / 1000);
@@ -3222,15 +3447,48 @@
     if (liveSession) haltLiveMedia(liveSession);
   }
   function onHash() {
+    ui.holdStoryRefresh = true;
     closeModal();
     closeStory();
+    ui.holdStoryRefresh = false;
+    var r = route();
+    if (watchSession && watchSession.room && (r.name !== "watch" || r.a !== watchSession.room.id)) closeWatch(true);
     renderAll();
+  }
+  function updateComposerCount() {
+    var box = document.getElementById("composer");
+    var out = document.getElementById("composer-count");
+    if (!box || !out) return;
+    var form = box.closest("form");
+    var check = form && form.querySelector('[name="long"]');
+    var longOn = !!(check && check.checked);
+    var max = longOn ? 4000 : 500;
+    out.textContent = box.value.length + " / " + max;
+    out.classList.toggle("over", !longOn && box.value.length > 500);
+  }
+  function bindKeyboardInset() {
+    function apply() {
+      var kb = 0;
+      if (window.visualViewport) {
+        kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+      }
+      document.documentElement.style.setProperty("--kb", Math.round(kb) + "px");
+    }
+    apply();
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", apply);
+      window.visualViewport.addEventListener("scroll", apply);
+    }
+    window.addEventListener("resize", apply);
   }
   function bind() {
     var app = document.getElementById("app");
     app.addEventListener("click", onClick);
     app.addEventListener("submit", onSubmit);
     app.addEventListener("input", onInput);
+    app.addEventListener("change", function (ev) {
+      if (ev.target && ev.target.name === "long") updateComposerCount();
+    });
     document.addEventListener("keydown", onKey);
     document.getElementById("pick-file").addEventListener("change", onPickFile);
     document.getElementById("toast-undo").addEventListener("click", function () {
@@ -3249,7 +3507,9 @@
     syncBodyClass();
     buildShell();
     bind();
+    bindKeyboardInset();
     renderAll();
+    updateComposerCount();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

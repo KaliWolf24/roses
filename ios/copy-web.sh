@@ -4,8 +4,16 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/ios/Resources/web"
 mkdir -p "$DEST"
-cp "$ROOT/index.html" "$ROOT/styles.css" "$ROOT/app.js" "$ROOT/clips.js" "$ROOT/live-net.js" "$ROOT/support.js" "$ROOT/privacy.html" "$ROOT/favicon.svg" "$DEST/"
+for name in index.html styles.css app.js clips.js live-net.js support.js privacy.html favicon.svg; do
+  cp "$ROOT/$name" "$DEST/"
+done
 if [ -f "$ROOT/favicon.ico" ]; then
   cp "$ROOT/favicon.ico" "$DEST/"
 fi
+for name in index.html styles.css app.js clips.js live-net.js support.js privacy.html favicon.svg; do
+  if [ ! -s "$DEST/$name" ]; then
+    echo "Missing $name in the iOS web bundle" >&2
+    exit 1
+  fi
+done
 echo "Copied web files to ios/Resources/web"
