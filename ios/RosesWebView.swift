@@ -6,6 +6,8 @@ import WebKit
 /// Serves the bundled web app on 127.0.0.1 only.
 /// A file URL is not a reliable place for the camera. Loopback HTTP is a secure
 /// context, stays on this device, and does not listen on the local network.
+/// Accepted sockets are made blocking again. Darwin copies this listener's
+/// O_NONBLOCK onto them, and answering EAGAIN with "Bad request" blanked the app.
 final class LocalWebServer {
     enum ServeError: Error {
         case socket
@@ -99,14 +101,11 @@ final class LocalWebServer {
                 }
             }
             if client < 0 {
-                if errno == EINTR { continue }
+                let err = errno
+                if err == EINTR { continue }
                 return
             }
-            var nosig: Int32 = 1
-            _ = setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
-            var timeout = timeval(tv_sec: 8, tv_usec: 0)
-            _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            _ = setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            Self.prepareClient(client)
             let root = self.root
             DispatchQueue.global(qos: .userInitiated).async {
                 LocalWebServer.serve(client: client, root: root)
@@ -115,23 +114,85 @@ final class LocalWebServer {
         }
     }
 
-    private static func serve(client: Int32, root: URL) {
+    /// The listener stays nonblocking so accept can drain it. Darwin's accept copies
+    /// those file flags onto the new socket and sets SS_NBIO. WKWebView's network
+    /// process writes the request after the handshake, so the first read often
+    /// returns EAGAIN, or only the first packet of the header. Either one is a
+    /// request that has not finished yet.
+    private static func prepareClient(_ client: Int32) {
+        let flags = fcntl(client, F_GETFL, 0)
+        if flags >= 0 {
+            _ = fcntl(client, F_SETFL, flags & ~O_NONBLOCK)
+        }
+        var nosig: Int32 = 1
+        _ = setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
+        var timeout = timeval(tv_sec: 8, tv_usec: 0)
+        _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        _ = setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    }
+
+    private static let ioWaitNanos: UInt64 = 8_000_000_000
+
+    private static func ioTimedOut(since start: UInt64) -> Bool {
+        return DispatchTime.now().uptimeNanoseconds &- start >= ioWaitNanos
+    }
+
+    /// Polls until the socket is ready or the same 8 second budget as the socket timeouts runs out.
+    private static func waitForIO(_ fd: Int32, events: Int32, since start: UInt64) -> Bool {
+        while true {
+            let elapsed = DispatchTime.now().uptimeNanoseconds &- start
+            if elapsed >= ioWaitNanos { return false }
+            let remainMs64 = (ioWaitNanos &- elapsed) / 1_000_000
+            let capped = min(max(remainMs64, UInt64(1)), UInt64(Int32.max))
+            let remainMs = Int32(capped)
+            var state = pollfd(fd: fd, events: Int16(events), revents: 0)
+            let ready = poll(&state, 1, remainMs)
+            if ready > 0 { return true }
+            if ready == 0 { return false }
+            let err = errno
+            if err == EINTR { continue }
+            return false
+        }
+    }
+
+    /// Reads until the header terminator, the peer closes, or the deadline.
+    /// A short read or EAGAIN is not a bad request.
+    private static func readRequestHeader(client: Int32) -> Data? {
         var buffer = Data()
         var tmp = [UInt8](repeating: 0, count: 4096)
-        while buffer.count < 16384 {
-            let n = tmp.withUnsafeMutableBytes { raw -> Int in
-                guard let base = raw.baseAddress else { return -1 }
-                return read(client, base, raw.count)
+        let separator = Data([13, 10, 13, 10])
+        let start = DispatchTime.now().uptimeNanoseconds
+        var blocked = 0
+        while buffer.count < 16384 && !ioTimedOut(since: start) {
+            let (n, err): (Int, Int32) = tmp.withUnsafeMutableBytes { raw in
+                guard let base = raw.baseAddress else { return (-1, EINVAL) }
+                let count = read(client, base, raw.count)
+                if count < 0 { return (-1, errno) }
+                return (count, 0)
             }
             if n > 0 {
+                blocked = 0
                 buffer.append(contentsOf: tmp.prefix(n))
-                if buffer.range(of: Data([13, 10, 13, 10])) != nil { break }
+                if buffer.range(of: separator) != nil { return buffer }
                 continue
             }
-            if n < 0 && errno == EINTR { continue }
-            break
+            if n == 0 { return nil }
+            if err == EINTR { continue }
+            if err == EAGAIN || err == EWOULDBLOCK {
+                blocked += 1
+                if blocked > 64 { return nil }
+                if !waitForIO(client, events: POLLIN, since: start) { return nil }
+                continue
+            }
+            return nil
         }
-        guard let headerEnd = buffer.range(of: Data([13, 10, 13, 10])),
+        if buffer.range(of: separator) != nil { return buffer }
+        return nil
+    }
+
+    private static func serve(client: Int32, root: URL) {
+        guard let buffer = readRequestHeader(client: client),
+              let headerEnd = buffer.range(of: Data([13, 10, 13, 10])),
               let header = String(data: buffer.subdata(in: 0..<headerEnd.lowerBound), encoding: .utf8),
               let requestLine = header.split(separator: "\r\n", maxSplits: 1, omittingEmptySubsequences: false).first
         else {
@@ -203,16 +264,34 @@ final class LocalWebServer {
         let header = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(mime)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         var payload = Data(header.utf8)
         if includeBody { payload.append(body) }
+        writeAll(fd, payload)
+    }
+
+    /// Writes the whole response. A blocking socket waits in write; EAGAIN, from a
+    /// send timeout or a socket that is still nonblocking, waits for room instead
+    /// of cutting the page off.
+    private static func writeAll(_ fd: Int32, _ payload: Data) {
+        let start = DispatchTime.now().uptimeNanoseconds
         payload.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             var offset = 0
-            while offset < raw.count {
+            var blocked = 0
+            while offset < raw.count && !ioTimedOut(since: start) {
                 let n = write(fd, base.advanced(by: offset), raw.count - offset)
+                let err = errno
                 if n > 0 {
                     offset += n
+                    blocked = 0
                     continue
                 }
-                if n < 0 && errno == EINTR { continue }
+                if n == 0 { return }
+                if err == EINTR { continue }
+                if err == EAGAIN || err == EWOULDBLOCK {
+                    blocked += 1
+                    if blocked > 64 { return }
+                    if !waitForIO(fd, events: POLLOUT, since: start) { return }
+                    continue
+                }
                 return
             }
         }
