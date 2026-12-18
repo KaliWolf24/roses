@@ -348,7 +348,8 @@
     R.state.reminded = R.state.reminded || {};
     (R.state.events || []).forEach(function (ev) {
       var delta = ev.when - now;
-      if (delta < 0 || delta > 10 * 60 * 1000) return;
+      var lead = (R.state.settings && R.state.settings.reminderLead) || 10;
+      if (delta < 0 || delta > lead * 60 * 1000) return;
       if (R.state.reminded[ev.id]) return;
       R.state.reminded[ev.id] = now;
       R.state.notices = R.state.notices || [];

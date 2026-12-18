@@ -1566,6 +1566,8 @@ body.text-lg .now-rail { font-size: 19px; }
   line-height: 1.35;
 }
 .pin-pick { display: flex; align-items: center; gap: 6px; padding: 0 10px 10px; font-size: 12px; font-weight: 700; }
+.task-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-weight: 650; }
+.task-row span { flex: 1; }
 body.theme-dark .link-card,
 body.theme-dark .cal button,
 body.theme-dark .replies-label select { background: #24181c; color: var(--ink); }
