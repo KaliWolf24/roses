@@ -1,0 +1,108 @@
+name: iOS compile
+
+# Compiles the iPhone app and keeps the unsigned .app as an artifact.
+# It does not sign the app and does not upload to App Store Connect or TestFlight.
+# The signed upload stays in ios-app-store.yml, which this workflow never calls.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile iOS app
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if [ -d /Applications/Xcode.app ]; then
+            sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          fi
+          xcodebuild -version
+          xcrun swiftc --version
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Confirm this tree includes the launch fix
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 98f41301c981b37a0297e4b2c78d6a42152845f1 HEAD
+          grep -q 'private static func prepareClient' ios/RosesWebView.swift
+          grep -q 'O_NONBLOCK' ios/RosesWebView.swift
+          echo "Launch fix 98f41301 is an ancestor of $(git rev-parse HEAD)"
+
+      - name: Copy the web app and generate the Xcode project
+        run: |
+          set -euo pipefail
+          /bin/sh ios/copy-web.sh
+          (cd ios && xcodegen generate)
+          test -f ios/Resources/web/index.html
+          test -f ios/Resources/web/app.js
+          test -d ios/Roses.xcodeproj
+
+      - name: Compile for iOS without signing
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ios/Roses.xcodeproj \
+            -scheme Roses \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PROVISIONING_PROFILE="" \
+            DEVELOPMENT_TEAM="" \
+            COMPILER_INDEX_STORE_ENABLE=NO
+          APP="$(find "$RUNNER_TEMP/DerivedData/Build/Products" -type d -name 'Roses.app' -path '*iphoneos*' -print -quit)"
+          test -n "$APP"
+          test -d "$APP"
+          test -f "$APP/Roses"
+          test -f "$APP/web/index.html"
+          file "$APP/Roses" | grep -E 'Mach-O .*arm64'
+          mkdir -p "$RUNNER_TEMP/artifact"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/artifact/Roses-iphoneos-unsigned.zip"
+          {
+            echo "commit $(git rev-parse HEAD)"
+            echo "includes 98f41301c981b37a0297e4b2c78d6a42152845f1"
+            echo "configuration Release"
+            echo "sdk iphoneos"
+            echo "unsigned; not uploaded to App Store Connect or TestFlight"
+            xcodebuild -version
+            xcrun swiftc --version
+            file "$APP/Roses"
+          } > "$RUNNER_TEMP/artifact/BUILD.txt"
+          ls -lh "$RUNNER_TEMP/artifact/Roses-iphoneos-unsigned.zip"
+          cat "$RUNNER_TEMP/artifact/BUILD.txt"
+
+      - name: Keep the unsigned app as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roses-iphoneos-unsigned
+          path: |
+            ${{ runner.temp }}/artifact/Roses-iphoneos-unsigned.zip
+            ${{ runner.temp }}/artifact/BUILD.txt
+          if-no-files-found: error
+          retention-days: 14
