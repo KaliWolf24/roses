@@ -1523,3 +1523,49 @@ body.theme-dark .bubble { background: #3a222a; }
 body.theme-dark a { color: #f3c1cb; }
 body.theme-dark .vcard a,
 body.theme-dark .live-card a { color: white; }
+
+body.text-md .view,
+body.text-md .modal,
+body.text-md .now-rail { font-size: 17px; }
+body.text-lg .view,
+body.text-lg .modal,
+body.text-lg .now-rail { font-size: 19px; }
+.replies-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.replies-label select { border: 1px solid var(--line); border-radius: 999px; background: white; padding: 6px 8px; }
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-decoration: none;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.album img, .album video { width: 100%; max-height: 480px; object-fit: cover; border-radius: 12px; background: #1a0c10; display: none; }
+.album img.on, .album video.on { display: block; }
+.album-nav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.cal, .cal-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-head span { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.cal button, .cal .cal-pad {
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--ink);
+  padding: 4px;
+}
+.cal button { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cal button.has { border-color: var(--crimson); }
+.cal button em { font-style: normal; font-size: 11px; color: var(--crimson); }
+.on-caption {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.pin-pick { display: flex; align-items: center; gap: 6px; padding: 0 10px 10px; font-size: 12px; font-weight: 700; }
+body.theme-dark .link-card,
+body.theme-dark .cal button,
+body.theme-dark .replies-label select { background: #24181c; color: var(--ink); }
