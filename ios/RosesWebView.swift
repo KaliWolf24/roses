@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Serves the bundled garden on 127.0.0.1 only.
+/// Serves the bundled web app on 127.0.0.1 only.
 /// A file URL is not a reliable place for the camera. Loopback HTTP is a secure
 /// context, stays on this device, and does not listen on the local network.
 final class LocalWebServer {
@@ -284,13 +284,13 @@ struct RosesWebView: UIViewRepresentable {
                 webView.isInspectable = false
             }
             self.webView = webView
-            loadGarden(into: webView)
+            loadWebApp(into: webView)
             return webView
         }
 
-        private func loadGarden(into webView: WKWebView) {
+        private func loadWebApp(into webView: WKWebView) {
             guard let root = Self.webRoot() else {
-                webView.loadHTMLString(Self.notice("The garden files are not in this build."), baseURL: nil)
+                webView.loadHTMLString(Self.notice("The app files are not in this build."), baseURL: nil)
                 return
             }
             let server = LocalWebServer(root: root)
@@ -301,7 +301,7 @@ struct RosesWebView: UIViewRepresentable {
                     webView.load(URLRequest(url: url))
                 }
             } catch {
-                webView.loadHTMLString(Self.notice("The garden could not open on this device."), baseURL: nil)
+                webView.loadHTMLString(Self.notice("Roses could not open on this device."), baseURL: nil)
             }
         }
 

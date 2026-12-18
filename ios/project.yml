@@ -37,7 +37,7 @@ targets:
         excludes:
           - ".gitkeep"
     preBuildScripts:
-      - name: Copy web garden
+      - name: Copy web app
         basedOnDependencyAnalysis: false
         script: |
           /bin/sh "${SRCROOT}/copy-web.sh"

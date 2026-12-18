@@ -25,7 +25,7 @@
   <key>LSRequiresIPhoneOS</key>
   <true/>
   <key>NSCameraUsageDescription</key>
-  <string>Roses uses the camera only after you start a live room with Go Live. If you decline, the rose studio is used and the camera stays off.</string>
+  <string>Roses uses the camera only after you start a live room with Go Live. If you decline, the Roses Live Studio is used and the camera stays off.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Roses uses the microphone only after you start a live room with Go Live. If you decline, the room continues without a microphone.</string>
   <key>NSPhotoLibraryUsageDescription</key>

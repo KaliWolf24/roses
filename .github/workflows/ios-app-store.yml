@@ -30,7 +30,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
     steps:
-      - name: Check out the garden
+      - name: Check out the repository
         uses: actions/checkout@v4
 
       - name: Select Xcode
@@ -128,7 +128,7 @@ jobs:
             exit 1
           fi
 
-      - name: Copy the garden and generate the Xcode project
+      - name: Copy the web app and generate the Xcode project
         run: |
           set -euo pipefail
           /bin/sh ios/copy-web.sh

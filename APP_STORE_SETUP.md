@@ -103,7 +103,7 @@ Open [https://github.com/KaliWolf24/roses/settings/secrets/actions](https://gith
 
 1. On GitHub, open **KaliWolf24/roses** → Actions → **iOS App Store** → **Run workflow**.
 2. Leave the marketing version at `1.0.0`, or type the version you want. Choose the branch that contains `.github/workflows/ios-app-store.yml`.
-3. The runner installs XcodeGen, copies `index.html`, `styles.css`, `app.js`, and the rest of the garden into `ios/Resources/web/`, generates `Roses.xcodeproj`, imports the certificate into a temporary keychain, installs the profile, archives, exports a signed `.ipa`, and uploads it with the API key.
+3. The runner installs XcodeGen, copies `index.html`, `styles.css`, `app.js`, and the rest of the web app into `ios/Resources/web/`, generates `Roses.xcodeproj`, imports the certificate into a temporary keychain, installs the profile, archives, exports a signed `.ipa`, and uploads it with the API key.
 
 You can also push a tag `v1.0.0` to run the same job. The marketing version becomes `1.0.0`.
 
@@ -115,7 +115,7 @@ The signing files are deleted at the end of the job, including when a later step
 
 Reviewers looking at Guideline 4.2 can see more than a web view:
 
-- The garden is inside the app and opens with no network server. A loopback listener on `127.0.0.1` serves the bundled pages so the camera is allowed to start. It does not accept connections from other devices.
+- The web app is inside the app and opens with no network server. A loopback listener on `127.0.0.1` serves the bundled pages so the camera is allowed to start. It does not accept connections from other devices.
 - Camera and microphone permission are requested only after Go Live. The usage strings are in `ios/Info.plist`.
 - Share uses the system share sheet through `window.webkit.messageHandlers.rosesShare`.
 - Rose reactions use `UIImpactFeedbackGenerator` through `window.webkit.messageHandlers.rosesHaptic`.
@@ -125,7 +125,7 @@ Reviewers looking at Guideline 4.2 can see more than a web view:
 
 A short note you can paste for App Review:
 
-> Roses is an offline garden for clips, notes, boards, groups, and a live room on the device. The camera and microphone start only from Go Live. Share uses the system share sheet, and reactions use haptics. Content stays on the device. External payment links are hidden in this build.
+> Roses is an offline social app for short videos, clips, notes, boards, groups, and a live room on the device. The camera and microphone start only from Go Live. Share uses the system share sheet, and reactions use haptics. Content stays on the device. External payment links are hidden in this build.
 
 ## If a run fails
 
@@ -139,4 +139,4 @@ A short note you can paste for App Review:
 
 ## Pages and the app together
 
-GitHub Pages serves the files at the repository root. The iOS job copies those same files into the app at build time. Editing `index.html`, `styles.css`, `app.js`, `clips.js`, `support.js`, or `privacy.html` updates both the site and the next App Store build. You do not keep a second copy of the garden under `ios/` in git. `ios/copy-web.sh` does that copy, and the Xcode project runs it before each build.
+GitHub Pages serves the files at the repository root. The iOS job copies those same files into the app at build time. Editing `index.html`, `styles.css`, `app.js`, `clips.js`, `support.js`, or `privacy.html` updates both the site and the next App Store build. You do not keep a second copy of the site under `ios/` in git. `ios/copy-web.sh` does that copy, and the Xcode project runs it before each build.
