@@ -337,6 +337,37 @@
     data.groupAnswers = data.groupAnswers && typeof data.groupAnswers === "object" ? data.groupAnswers : {};
     data.transcripts = Array.isArray(data.transcripts) ? data.transcripts : [];
     data.reminded = data.reminded && typeof data.reminded === "object" ? data.reminded : {};
+    data.series = Array.isArray(data.series) ? data.series : [];
+    data.templates = Array.isArray(data.templates) ? data.templates : [];
+    data.folders = Array.isArray(data.folders) ? data.folders : [];
+    data.folderItems = data.folderItems && typeof data.folderItems === "object" ? data.folderItems : {};
+    data.storyDrafts = Array.isArray(data.storyDrafts) ? data.storyDrafts : [];
+    data.highlightFolders = Array.isArray(data.highlightFolders) ? data.highlightFolders : [];
+    data.checklists = data.checklists && typeof data.checklists === "object" ? data.checklists : {};
+    data.pinNotes = data.pinNotes && typeof data.pinNotes === "object" ? data.pinNotes : {};
+    data.groupNotes = data.groupNotes && typeof data.groupNotes === "object" ? data.groupNotes : {};
+    data.rulesAccepted = data.rulesAccepted && typeof data.rulesAccepted === "object" ? data.rulesAccepted : {};
+    data.eventTasks = data.eventTasks && typeof data.eventTasks === "object" ? data.eventTasks : {};
+    data.clipNotes = data.clipNotes && typeof data.clipNotes === "object" ? data.clipNotes : {};
+    data.clipMarkers = data.clipMarkers && typeof data.clipMarkers === "object" ? data.clipMarkers : {};
+    data.savedTitles = Array.isArray(data.savedTitles) ? data.savedTitles : [];
+    data.cues = Array.isArray(data.cues) ? data.cues : [];
+    data.chapterLog = Array.isArray(data.chapterLog) ? data.chapterLog : [];
+    data.questionState = data.questionState && typeof data.questionState === "object" ? data.questionState : {};
+    data.friendNotes = data.friendNotes && typeof data.friendNotes === "object" ? data.friendNotes : {};
+    data.mutedThreads = Array.isArray(data.mutedThreads) ? data.mutedThreads : [];
+    data.labeledDrafts = Array.isArray(data.labeledDrafts) ? data.labeledDrafts : [];
+    data.groupFiles = data.groupFiles && typeof data.groupFiles === "object" ? data.groupFiles : {};
+    data.clipLines = data.clipLines && typeof data.clipLines === "object" ? data.clipLines : {};
+    data.agendas = data.agendas && typeof data.agendas === "object" ? data.agendas : {};
+    data.tagNotes = data.tagNotes && typeof data.tagNotes === "object" ? data.tagNotes : {};
+    data.nicknames = data.nicknames && typeof data.nicknames === "object" ? data.nicknames : {};
+    data.readLater = Array.isArray(data.readLater) ? data.readLater : [];
+    if (data.settings.noteFilter !== "media" && data.settings.noteFilter !== "text") data.settings.noteFilter = "all";
+    if (typeof data.settings.status !== "string") data.settings.status = "";
+    if (typeof data.settings.lowerThird !== "string") data.settings.lowerThird = "";
+    if (data.settings.reminderLead !== 5 && data.settings.reminderLead !== 60) data.settings.reminderLead = 10;
+    if (data.profiles.me && !Array.isArray(data.profiles.me.links)) data.profiles.me.links = [];
     if (data.settings.textScale !== 115 && data.settings.textScale !== 130) data.settings.textScale = 100;
     if (typeof data.settings.quietToasts !== "boolean") data.settings.quietToasts = false;
     if (data.settings.slowSeconds !== 5 && data.settings.slowSeconds !== 15) data.settings.slowSeconds = 0;
@@ -736,6 +767,28 @@
       else if (r.name === "calendar") title = "Calendar";
       else if (r.name === "family") title = "Related clips";
       else if (r.name === "gallery") title = "Group media";
+      else if (r.name === "series") title = "Series";
+      else if (r.name === "templates") title = "Templates";
+      else if (r.name === "folders") title = "Folders";
+      else if (r.name === "drafts") title = "Story drafts";
+      else if (r.name === "highlights") title = "Highlight folders";
+      else if (r.name === "close") title = "Close friends";
+      else if (r.name === "digest") title = "Group digest";
+      else if (r.name === "prep") title = "Event tasks";
+      else if (r.name === "desk") title = "Live desk";
+      else if (r.name === "links") title = "Links";
+      else if (r.name === "import") title = "Import";
+      else if (r.name === "labels") title = "Labeled drafts";
+      else if (r.name === "files") title = "Group files";
+      else if (r.name === "later") title = "Watch later";
+      else if (r.name === "searches") title = "Saved searches";
+      else if (r.name === "agenda") title = "Agendas";
+      else if (r.name === "replies") title = "Story replies";
+      else if (r.name === "read") title = "Read later";
+      else if (r.name === "history") title = "Watch history";
+      else if (r.name === "status") title = "Status";
+      else if (r.name === "rundown") title = "Rundown";
+      else if (r.name === "horder") title = "Highlight order";
       left = '<h1 class="top-title">' + esc(title) + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
@@ -753,6 +806,14 @@
       '<a href="#/insights">Insights</a>' +
       '<a href="#/calendar">Calendar</a>' +
       '<a href="#/feed/tags">Followed tags</a>' +
+      '<a href="#/series">Series</a>' +
+      '<a href="#/folders">Folders</a>' +
+      '<a href="#/desk">Live desk</a>' +
+      '<a href="#/prep">Event tasks</a>' +
+      '<a href="#/labels">Labeled drafts</a>' +
+      '<a href="#/files">Group files</a>' +
+      '<a href="#/read">Read later</a>' +
+      '<a href="#/rundown">Rundown</a>' +
       (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
       '<button type="button" data-action="open-now">Now</button>' +
       '<a href="./privacy.html">Privacy</a>' +
@@ -1164,7 +1225,7 @@
       (xcall("postButtons", p) || "") +
       (p.authorId === "me" && p.kind !== "repost" ? '<button type="button" class="btn btn-quiet" data-action="edit-post" data-id="' + esc(p.id) + '">Edit</button>' : "") +
       remove + "</footer>" +
-      (replies ? '<div class="replies">' + replies + "</div>" : "") +
+      (xcall("hideThread", p) === true ? "" : (replies ? '<div class="replies">' + replies + "</div>" : "")) +
       (function () {
         var custom = xcall("replyBox", p);
         if (typeof custom === "string") return custom;
@@ -2007,6 +2068,28 @@
     else if (r.name === "calendar") document.title = "Calendar · Roses";
     else if (r.name === "family") document.title = "Related · Roses";
     else if (r.name === "gallery") document.title = "Group media · Roses";
+    else if (r.name === "series") document.title = "Series · Roses";
+    else if (r.name === "templates") document.title = "Templates · Roses";
+    else if (r.name === "folders") document.title = "Folders · Roses";
+    else if (r.name === "desk") document.title = "Live desk · Roses";
+    else if (r.name === "prep") document.title = "Event tasks · Roses";
+    else if (r.name === "drafts") document.title = "Story drafts · Roses";
+    else if (r.name === "highlights") document.title = "Highlights · Roses";
+    else if (r.name === "close") document.title = "Close friends · Roses";
+    else if (r.name === "digest") document.title = "Group digest · Roses";
+    else if (r.name === "links") document.title = "Links · Roses";
+    else if (r.name === "import") document.title = "Import · Roses";
+    else if (r.name === "labels") document.title = "Labeled drafts · Roses";
+    else if (r.name === "files") document.title = "Group files · Roses";
+    else if (r.name === "later") document.title = "Watch later · Roses";
+    else if (r.name === "searches") document.title = "Saved searches · Roses";
+    else if (r.name === "agenda") document.title = "Agendas · Roses";
+    else if (r.name === "replies") document.title = "Story replies · Roses";
+    else if (r.name === "read") document.title = "Read later · Roses";
+    else if (r.name === "history") document.title = "Watch history · Roses";
+    else if (r.name === "status") document.title = "Status · Roses";
+    else if (r.name === "rundown") document.title = "Rundown · Roses";
+    else if (r.name === "horder") document.title = "Highlight order · Roses";
     maybeOpenRoutedWatch();
   }
   function goHome() {

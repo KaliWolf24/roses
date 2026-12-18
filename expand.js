@@ -442,10 +442,10 @@
     function one(c, nested) {
       var person = R.profile(c.authorId) || R.getMe();
       var replies = (kids[c.id] || []).map(function (child) { return one(child, true); }).join("");
-      return '<article class="comment' + (nested ? " reply" : "") + '"><span class="avatar sm">' + R.avatarSVG(person, 32) + '</span><div><strong>' + R.personLink(person) + '</strong> <span class="meta">' + R.esc(R.ago(c.createdAt)) + "</span><p>" + R.linkify(c.text || "") + "</p>" +
+      return '<article class="comment' + (nested ? " reply" : "") + '"><span class="avatar sm">' + R.avatarSVG(person, 32) + '</span><div><strong>' + R.personLink(person) + '</strong> <span class="meta">' + R.esc(R.ago(c.createdAt)) + (c.editedAt ? " · edited" : "") + "</span><p data-comment=\"" + R.esc(c.id) + "\">" + R.linkify(c.text || "") + "</p>" +
         R.reactionControl("comment:" + c.id, "feed") +
         '<button type="button" class="btn btn-quiet" data-action="comment-reply" data-id="' + R.esc(c.id) + '">Reply</button>' +
-        (c.authorId === "me" ? '<button type="button" class="btn btn-quiet" data-action="comment-delete" data-entity="' + R.esc(entity) + '" data-id="' + R.esc(c.id) + '">Remove</button>' : "") +
+        (c.authorId === "me" ? '<button type="button" class="btn btn-quiet" data-action="comment-edit" data-entity="' + R.esc(entity) + '" data-id="' + R.esc(c.id) + '">Edit</button><button type="button" class="btn btn-quiet" data-action="comment-delete" data-entity="' + R.esc(entity) + '" data-id="' + R.esc(c.id) + '">Remove</button>' : "") +
         replies + "</div></article>";
     }
     box.innerHTML = tops.length ? tops.map(function (c) { return one(c, false); }).join("") : '<p class="empty">No comments yet.</p>';
