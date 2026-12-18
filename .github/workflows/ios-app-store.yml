@@ -136,6 +136,7 @@ jobs:
           (cd ios && xcodegen generate)
           test -f ios/Resources/web/index.html
           test -f ios/Resources/web/app.js
+          test -f ios/Resources/web/expand.js
           test -d ios/Roses.xcodeproj
 
       - name: Archive

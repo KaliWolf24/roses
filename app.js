@@ -63,7 +63,7 @@
   };
 
   var state = null;
-  var ui = { q: "", tag: "", draft: "", navKey: "", fileHost: null, focusComposer: false, liveSort: "new", holdStoryRefresh: false };
+  var ui = { q: "", tag: "", draft: "", navKey: "", fileHost: null, focusComposer: false, liveSort: "new", holdStoryRefresh: false, storyFilter: "", findType: "", videoSort: "", boardSection: "", groupTopic: "", boardFor: "" };
   var pending = { file: null };
   var playerList = [];
   var progressMap = {};
@@ -91,6 +91,15 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+  function xcall(name, arg) {
+    var ext = window.RosesExpand;
+    if (!ext || typeof ext[name] !== "function") return null;
+    try { return ext[name](arg); }
+    catch (err) {
+      if (window.console && console.error) console.error(err);
+      return null;
+    }
   }
   function uid(prefix) {
     return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -169,6 +178,18 @@
     return esc(text).replace(/#([A-Za-z0-9_]+)/g, function (_, tag) {
       var low = tag.toLowerCase();
       return '<a class="tag" href="#/tag/' + esc(low) + '">#' + esc(low) + "</a>";
+    }).replace(/@([A-Za-z0-9_]{2,20})/g, function (_, handle) {
+      var low = handle.toLowerCase();
+      var ids = Object.keys(state.profiles || {});
+      var i;
+      for (i = 0; i < ids.length; i++) {
+        var person = state.profiles[ids[i]];
+        if (person && person.handle === low) return '<a class="mention" href="' + personHref(person) + '">@' + esc(low) + "</a>";
+      }
+      for (i = 0; i < (state.pages || []).length; i++) {
+        if (state.pages[i].handle === low) return '<a class="mention" href="#/page/' + esc(state.pages[i].id) + '">@' + esc(low) + "</a>";
+      }
+      return "@" + esc(low);
     }).replace(/\n/g, "<br>");
   }
   function parseTags(text) {
@@ -200,6 +221,10 @@
   function syncBodyClass() {
     document.body.classList.toggle("is-ios", iosApp());
     document.body.classList.toggle("show-support", allowExternalSupport());
+    var dark = !!(state && state.settings && state.settings.theme === "dark");
+    document.body.classList.toggle("theme-dark", dark);
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute("content", dark ? "#140c10" : "#fbf6f1");
   }
 
   function readStore() {
@@ -282,6 +307,33 @@
     data.recentSearches = Array.isArray(data.recentSearches) ? data.recentSearches : [];
     if (typeof data.composerDraft !== "string") data.composerDraft = "";
     if (data.profiles.me && typeof data.profiles.me.pinnedVideo !== "string") data.profiles.me.pinnedVideo = "";
+    if (data.settings.theme !== "dark") data.settings.theme = "light";
+    if (typeof data.settings.loop !== "boolean") data.settings.loop = true;
+    data.bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
+    data.watchLater = Array.isArray(data.watchLater) ? data.watchLater : [];
+    data.playlists = Array.isArray(data.playlists) ? data.playlists : [];
+    data.lists = Array.isArray(data.lists) ? data.lists : [];
+    data.listMembers = data.listMembers && typeof data.listMembers === "object" ? data.listMembers : {};
+    data.mutedWords = Array.isArray(data.mutedWords) ? data.mutedWords : [];
+    data.fewerTags = Array.isArray(data.fewerTags) ? data.fewerTags : [];
+    data.blocks = Array.isArray(data.blocks) ? data.blocks : [];
+    data.mutes = Array.isArray(data.mutes) ? data.mutes : [];
+    data.messages = data.messages && typeof data.messages === "object" ? data.messages : {};
+    data.notices = Array.isArray(data.notices) ? data.notices : [];
+    data.scheduled = Array.isArray(data.scheduled) ? data.scheduled : [];
+    data.closeFriends = Array.isArray(data.closeFriends) ? data.closeFriends : [];
+    data.storyReplies = data.storyReplies && typeof data.storyReplies === "object" ? data.storyReplies : {};
+    data.archivedStories = Array.isArray(data.archivedStories) ? data.archivedStories : [];
+    data.groupTopics = data.groupTopics && typeof data.groupTopics === "object" ? data.groupTopics : {};
+    data.savedLives = Array.isArray(data.savedLives) ? data.savedLives : [];
+    data.modWords = Array.isArray(data.modWords) ? data.modWords : [];
+    data.liveNotes = typeof data.liveNotes === "string" ? data.liveNotes : "";
+    if (data.profiles.me) {
+      if (typeof data.profiles.me.pronouns !== "string") data.profiles.me.pronouns = "";
+      if (typeof data.profiles.me.location !== "string") data.profiles.me.location = "";
+      if (typeof data.profiles.me.link !== "string") data.profiles.me.link = "";
+      if (typeof data.profiles.me.pinnedPost !== "string") data.profiles.me.pinnedPost = "";
+    }
     return data;
   }
   function load() {
@@ -444,6 +496,14 @@
   function cleanHandle(raw) {
     return String(raw || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_]/g, "");
   }
+  function safeHttp(raw) {
+    var v = String(raw || "").trim();
+    if (!v) return "";
+    if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+    if (!/^https?:\/\/[^\s]+$/i.test(v)) return "";
+    if (v.length > 200) v = v.slice(0, 200);
+    return v;
+  }
   function personHref(p) {
     if (!p || p.id === "me") return "#/profile";
     return "#/u/" + p.id;
@@ -455,7 +515,12 @@
   function activeStories() {
     var now = Date.now();
     var day = 24 * 60 * 60 * 1000;
-    return state.stories.filter(function (s) { return now - s.createdAt < day; }).sort(function (a, b) { return a.createdAt - b.createdAt; });
+    return state.stories.filter(function (s) {
+      if (now - s.createdAt >= day) return false;
+      if (s.audience === "close" && ui.storyFilter !== "close") return false;
+      if (s.audience === "close" && s.authorId !== "me") return false;
+      return true;
+    }).sort(function (a, b) { return a.createdAt - b.createdAt; });
   }
   function storiesByAuthor(id) {
     return activeStories().filter(function (s) { return s.authorId === id; });
@@ -540,10 +605,13 @@
     if (r.name === "people" || r.name === "page") return "people";
     if (r.name === "profile" || r.name === "library") return "profile";
     if (r.name === "u" && (!r.a || r.a === "me")) return "profile";
+    if (r.name === "explore" || r.name === "find" || r.name === "tag" || r.name === "playlist" || r.name === "playlists" || r.name === "queue") return "home";
+    if (r.name === "inbox" || r.name === "messages" || r.name === "saved" || r.name === "lists" || r.name === "list" || r.name === "settings") return "profile";
     return "";
   }
   function isVideoFeed() {
     var r = route();
+    if ((r.name === "playlist" && r.a) || r.name === "queue") return xcall("feedLike", r) === true;
     return (r.name === "home" || r.name === "v") && homeTab() !== "live";
   }
   function profileRoute() {
@@ -583,7 +651,13 @@
           '<nav class="nav" aria-label="Primary">' + links + "</nav>" +
           '<div class="side-foot">' +
             '<button type="button" class="support-nav" data-action="support-open" data-who="site" data-external-support="1">Support / Donate</button>' +
+            '<a class="quiet-link" href="#/explore">Explore</a>' +
+            '<a class="quiet-link" href="#/inbox">Inbox</a>' +
+            '<a class="quiet-link" href="#/messages">Messages</a>' +
+            '<a class="quiet-link" href="#/queue">Watch later</a>' +
+            '<a class="quiet-link" href="#/saved">Saved</a>' +
             '<a class="quiet-link" href="#/library">Library</a>' +
+            '<a class="quiet-link" href="#/settings">Settings</a>' +
             '<a class="quiet-link" href="./privacy.html">Privacy</a>' +
             '<a class="me-card" href="#/profile"><span class="avatar" id="side-avatar"></span><span><strong id="side-name">Creator</strong><span id="side-handle">@creator</span></span></a>' +
           "</div>" +
@@ -636,12 +710,21 @@
       else if (r.name === "library") title = "Library";
       else if (r.name === "find") title = "Search";
       else if (r.name === "tag") title = "#" + (r.a || "tag");
+      else if (r.name === "explore") title = "Explore";
+      else if (r.name === "inbox") title = "Inbox";
+      else if (r.name === "messages") title = "Messages";
+      else if (r.name === "saved") title = "Saved";
+      else if (r.name === "lists" || r.name === "list") title = "Lists";
+      else if (r.name === "playlists" || r.name === "playlist") title = "Playlists";
+      else if (r.name === "queue") title = "Watch later";
+      else if (r.name === "settings") title = "Settings";
       left = '<h1 class="top-title">' + esc(title) + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
     var search = hideSearch ? "" : '<label class="search">' + icon("search") + '<input id="search" type="search" value="' + esc(ui.q || "") + '" aria-label="Search Roses" placeholder="Search clips, notes, groups, lives"></label>';
     var postBtn = (r.name === "home" || r.name === "v") ? '<button type="button" class="btn btn-quiet" data-action="new-video">Post</button>' : "";
     document.getElementById("topbar").innerHTML = left + search + '<span class="spacer"></span>' + postBtn +
+      (xcall("topbar") || "") +
       '<button type="button" class="btn btn-quiet now-toggle" data-action="open-now">Now</button>' +
       '<span class="mobile-tools"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
       '<button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot" aria-hidden="true"></span>Go Live</button>';
@@ -667,6 +750,27 @@
   function clipHidden(id) {
     return (state.hiddenVideos || []).indexOf(id) >= 0;
   }
+  function personHidden(id) {
+    if (!id || id === "me") return false;
+    if ((state.blocks || []).indexOf(id) >= 0) return true;
+    if ((state.mutes || []).indexOf(id) >= 0) return true;
+    return false;
+  }
+  function textMuted(text) {
+    var words = state.mutedWords || [];
+    var blob = String(text || "").toLowerCase();
+    for (var i = 0; i < words.length; i++) {
+      var word = String(words[i] || "").trim().toLowerCase();
+      if (word && blob.indexOf(word) >= 0) return true;
+    }
+    return false;
+  }
+  function tagHidden(tags) {
+    var fewer = state.fewerTags || [];
+    if (!fewer.length || !tags) return false;
+    for (var i = 0; i < tags.length; i++) if (fewer.indexOf(tags[i]) >= 0) return true;
+    return false;
+  }
   function rememberWatch(id, progress) {
     if (!id) return;
     var p = Math.max(0, Math.min(0.999, Number(progress) || 0));
@@ -679,11 +783,15 @@
     var tab = homeTab();
     var list = state.videos.filter(function (v) {
       if (clipHidden(v.id)) return false;
+      if (personHidden(v.authorId)) return false;
+      if (textMuted((v.title || "") + " " + (v.caption || ""))) return false;
+      if (tagHidden(v.tags)) return false;
       if (tab === "following" && state.follows.indexOf(v.authorId) < 0) return false;
       return videoMatches(v);
     });
     if (tab === "foryou") {
       list.sort(function (a, b) {
+        if (ui.videoSort === "latest") return b.createdAt - a.createdAt;
         var af = watchedFraction(a.id) >= 0.9 ? 1 : 0;
         var bf = watchedFraction(b.id) >= 0.9 ? 1 : 0;
         if (af !== bf) return af - bf;
@@ -695,7 +803,8 @@
   }
   function paneHTML(pane, source) {
     if (source.mediaType === "video" && source.mediaId) {
-      return '<video class="clip-video" data-pane="' + pane + '" data-media-id="' + esc(source.mediaId) + '" playsinline loop muted></video>';
+      var loopAttr = state.settings.loop === false ? "" : " loop";
+      return '<video class="clip-video" data-pane="' + pane + '" data-media-id="' + esc(source.mediaId) + '" playsinline' + loopAttr + ' muted></video>';
     }
     if (source.mediaType === "image" && source.mediaId) {
       return '<canvas data-pane="' + pane + '" data-media-id="' + esc(source.mediaId) + '" data-image="1"></canvas>';
@@ -756,12 +865,14 @@
     if (allowExternalSupport() && hasSupport(author)) {
       support = '<button type="button" class="rail-btn" data-action="support-open" data-who="' + esc(author.id) + '" data-external-support="1" aria-label="Donate or support">' + icon("gift") + "<span>Support</span></button>";
     }
+    var watched = watchedFraction(v.id);
+    var resume = watched > 0.02 && watched < 0.9 ? '<span class="resume-pill">' + Math.round(watched * 100) + "% watched</span>" : "";
     return '<article class="vcard" data-video="' + esc(v.id) + '" aria-label="Clip by ' + esc(author.name || "Roses") + '">' +
       videoMediaHTML(v) +
       '<div class="vshade"></div>' +
       '<button type="button" class="big-play" data-action="play-toggle" aria-label="Play">' + icon("play") + "</button>" +
       '<div class="vmeta"><div class="vauthor"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="who"><a class="name" href="' + personHref(author) + '">' + esc(author.name || "Roses") + '</a><span class="at">' + kindBit + ago(v.createdAt) + "</span></span>" + follow + remove + "</div>" +
-      '<h2 class="vtitle">' + esc(v.title || "Clip") + "</h2>" +
+      '<h2 class="vtitle">' + esc(v.title || "Clip") + "</h2>" + resume +
       '<p class="vcap">' + linkify(v.caption || "") + "</p>" +
       '<div class="vcontrols"><button type="button" class="round-btn" data-action="play-toggle" aria-label="Play">' + icon("play") + '</button><input class="scrub" type="range" min="0" max="1000" value="350" aria-label="Clip progress"><button type="button" class="round-btn speed-btn" data-action="cycle-speed" aria-label="Playback speed">' + esc(String(state.settings.rate || 1)) + '×</button><button type="button" class="round-btn" data-action="mute-toggle" aria-pressed="' + (state.settings.muted ? "true" : "false") + '" aria-label="' + (state.settings.muted ? "Unmute" : "Mute") + '">' + icon(state.settings.muted ? "mute" : "sound") + '</button><button type="button" class="round-btn" data-action="hide-video" data-id="' + esc(v.id) + '" aria-label="Hide this clip">Hide</button></div></div>' +
       '<div class="rail">' +
@@ -770,6 +881,7 @@
         '<button type="button" class="rail-btn" data-action="share" data-kind="video" data-id="' + esc(v.id) + '" aria-label="Share">' + icon("share") + "<span>Share</span>" + (shareN ? '<span class="count">' + shareN + "</span>" : "") + "</button>" +
         '<button type="button" class="rail-btn" data-action="duet" data-id="' + esc(v.id) + '" aria-label="Duet">' + icon("duet") + "<span>Duet</span></button>" +
         '<button type="button" class="rail-btn" data-action="stitch" data-id="' + esc(v.id) + '" aria-label="Stitch">' + icon("stitch") + "<span>Stitch</span></button>" +
+        (xcall("videoButtons", v) || "") +
         support +
       "</div></article>";
   }
@@ -919,8 +1031,13 @@
 
   function feedPosts() {
     var followingOnly = route().name === "feed" && route().a === "following";
+    var friendsOnly = route().name === "feed" && route().a === "friends";
     return state.posts.filter(function (p) {
       if (p.replyTo) return false;
+      if (personHidden(p.authorId)) return false;
+      if (textMuted(p.text)) return false;
+      if (xcall("keepPost", p) === false) return false;
+      if (friendsOnly && p.audience !== "friends") return false;
       if (p.groupId && !p.shareToFeed) return false;
       if (p.pageId) {
         var page = findPage(p.pageId);
@@ -976,7 +1093,7 @@
     if (p.mediaId) {
       media = '<div class="post-media">' + (p.mediaType === "video"
         ? '<video controls playsinline data-media-id="' + esc(p.mediaId) + '"></video>'
-        : '<img alt="" data-media-id="' + esc(p.mediaId) + '">') + "</div>";
+        : '<img alt="' + esc(p.alt || "") + '" data-media-id="' + esc(p.mediaId) + '">') + "</div>";
     }
     var replies = repliesOf(p.id).map(function (r) {
       var rp = profile(r.authorId) || getMe();
@@ -985,12 +1102,13 @@
     var saved = isSaved("post", p.id);
     var remove = p.authorId === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-post" data-id="' + esc(p.id) + '">Remove</button>' : "";
     return '<article class="post' + (p.kind === "long" ? " long" : "") + '" id="post-' + esc(p.id) + '">' +
-      '<header class="post-head"><span class="avatar">' + author.avatar + '</span><div><a class="name" href="' + author.href + '">' + esc(author.name) + '</a><div class="meta">' + (p.announcement ? "Announcement · " : "") + "@" + esc(author.handle || "") + " · " + ago(p.createdAt) + (p.editedAt ? " · edited" : "") + "</div></div></header>" +
-      body + media +
+      '<header class="post-head"><span class="avatar">' + author.avatar + '</span><div><a class="name" href="' + author.href + '">' + esc(author.name) + '</a><div class="meta">' + (p.audience === "friends" ? "Friends · " : "") + (p.announcement ? "Announcement · " : "") + ((profile(p.authorId) && profile(p.authorId).pinnedPost === p.id) ? "Pinned · " : "") + "@" + esc(author.handle || "") + " · " + ago(p.createdAt) + (p.editedAt ? " · edited" : "") + "</div></div></header>" +
+      body + media + (xcall("postExtra", p) || "") +
       '<footer class="post-actions">' + reactionControl(entity, "feed") +
       '<button type="button" class="btn btn-quiet" data-action="comments" data-entity="' + esc(entity) + '">Comment <span data-comment-count="' + esc(entity) + '">' + (commentCount(entity) || "") + "</span></button>" +
       '<button type="button" class="btn btn-quiet" data-action="repost-post" data-id="' + esc(p.id) + '">Repost</button>' +
       '<button type="button" class="btn btn-quiet" data-action="pin" data-kind="post" data-id="' + esc(p.id) + '">' + (saved ? "Saved" : "Save") + "</button>" +
+      (xcall("postButtons", p) || "") +
       (p.authorId === "me" && p.kind !== "repost" ? '<button type="button" class="btn btn-quiet" data-action="edit-post" data-id="' + esc(p.id) + '">Edit</button>' : "") +
       remove + "</footer>" +
       (replies ? '<div class="replies">' + replies + "</div>" : "") +
@@ -1016,22 +1134,26 @@
       var seen = authorStoriesSeen(id) ? " seen" : "";
       return '<button type="button" class="story" data-action="story-open" data-author="' + esc(id) + '"><span class="story-ring' + seen + '"><span class="avatar">' + avatarSVG(p, 64) + "</span></span><span>" + esc(p.name || "Roses") + "</span></button>";
     }).join("");
-    return '<div class="stories" aria-label="Stories">' + yours + rest + "</div>";
+    var filter = '<button type="button" class="story-filter" data-action="story-filter">' + (ui.storyFilter === "close" ? "All stories" : "Close friends") + "</button>";
+    return '<div class="stories" aria-label="Stories">' + filter + yours + rest + "</div>";
   }
   function feedHTML() {
     var following = route().name === "feed" && route().a === "following";
+    var friends = route().name === "feed" && route().a === "friends";
     var posts = feedPosts();
     var list = "";
     if (!posts.length && following && !ui.q) {
       var followingRoses = state.follows.indexOf("roses") >= 0;
       list = '<div class="empty-state"><h2>No notes from people you follow.</h2><p>Follow a creator, or write a note here. Your own notes stay in Following.</p>' +
         (followingRoses ? "" : '<button type="button" class="btn btn-primary" data-action="follow" data-id="roses" data-follow="roses">Follow Roses</button>') + "</div>";
+    } else if (!posts.length && friends && !ui.q) {
+      list = '<div class="empty-state"><h2>No friends notes yet.</h2><p>Mark a note Friends when you post it. Those notes stay in this browser.</p></div>';
     } else if (!posts.length) {
       list = '<div class="empty-state"><h2>No notes match.</h2><p>Write the first line, or clear the search.</p></div>';
     } else list = posts.map(postCard).join("");
-    var tabs = '<div class="subtabs"><a class="' + (following ? "" : "active") + '" href="#/feed">All notes</a><a class="' + (following ? "active" : "") + '" href="#/feed/following">Following</a></div>';
-    return '<div class="page-wrap">' + storiesBar() + tabs +
-      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || state.composerDraft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><button type="button" class="btn btn-quiet" data-action="save-draft">Save draft</button><button class="btn btn-primary" type="submit">Post</button><span id="composer-count" class="meta"></span></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
+    var tabs = '<div class="subtabs"><a class="' + (!following && !friends ? "active" : "") + '" href="#/feed">All notes</a><a class="' + (following ? "active" : "") + '" href="#/feed/following">Following</a><a class="' + (friends ? "active" : "") + '" href="#/feed/friends">Friends</a></div>';
+    return '<div class="page-wrap">' + storiesBar() + tabs + (xcall("feedChrome") || "") +
+      '<form class="composer" data-form="post"><span class="avatar">' + avatarSVG(getMe(), 40) + '</span><div style="flex:1;min-width:0"><label class="sr" for="composer">Write a note</label><textarea id="composer" name="text" maxlength="4000" placeholder="What&#39;s happening?">' + esc(ui.draft || state.composerDraft || "") + '</textarea><div class="composer-row"><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="post">Photo or video</button><label class="check"><input type="checkbox" name="long" value="1"> Long note</label><label class="check"><input type="checkbox" name="friends" value="1"> Friends</label><input name="alt" maxlength="180" placeholder="Alt text" aria-label="Alt text"><button type="button" class="btn btn-quiet" data-action="save-draft">Save draft</button><button class="btn btn-primary" type="submit">Post</button><span id="composer-count" class="meta"></span></div><p class="file-chosen hint"></p><div class="file-preview"></div></div></form>' +
       ((state.drafts && state.drafts.length) ? '<p class="hint">' + state.drafts.length + ' draft' + (state.drafts.length === 1 ? "" : "s") + ' in <a href="#/library">Library</a>.</p>' : "") +
       list + "</div>";
   }
@@ -1055,7 +1177,8 @@
       var id = v.id;
       var saved = isSaved("video", id);
       return '<article class="pin ' + cls + '"><a href="' + href + '">' + visual + "<p>" + esc(caption) + '</p></a><button type="button" class="pin-btn" data-action="pin" data-kind="video" data-id="' + esc(id) + '">' + (saved ? "Pinned" : "Pin") + "</button>" +
-        (boardMode ? '<button type="button" class="pin-btn" style="top:auto;bottom:8px" data-action="unpin" data-id="' + esc(entry.pinId) + '">Remove</button>' : "") +
+        (boardMode ? '<button type="button" class="pin-btn pin-lower" data-action="unpin" data-id="' + esc(entry.pinId) + '">Remove</button>' : "") +
+        (boardMode ? (xcall("pinTools", entry) || "") : "") +
         "</article>";
     }
     var post = postById(entry.refId || entry.id);
@@ -1064,7 +1187,8 @@
     caption = (post.text || "Note").slice(0, 140);
     visual = post.mediaId && post.mediaType !== "video" ? '<img alt="" data-media-id="' + esc(post.mediaId) + '">' : stillCanvas("studio");
     return '<article class="pin ' + cls + '"><a href="' + href + '">' + visual + "<p>" + esc(caption) + '</p></a><button type="button" class="pin-btn" data-action="pin" data-kind="post" data-id="' + esc(post.id) + '">' + (isSaved("post", post.id) ? "Pinned" : "Pin") + "</button>" +
-      (boardMode ? '<button type="button" class="pin-btn" style="top:auto;bottom:8px" data-action="unpin" data-id="' + esc(entry.pinId) + '">Remove</button>' : "") +
+      (boardMode ? '<button type="button" class="pin-btn pin-lower" data-action="unpin" data-id="' + esc(entry.pinId) + '">Remove</button>' : "") +
+      (boardMode ? (xcall("pinTools", entry) || "") : "") +
       "</article>";
   }
   function boardsHTML() {
@@ -1074,11 +1198,19 @@
       state.boards.map(function (b) {
         var n = state.pins.filter(function (p) { return p.boardId === b.id; }).length;
         var about = b.description ? " · " + esc(String(b.description).slice(0, 48)) : "";
-      return '<a class="board-chip' + (selected && selected.id === b.id ? " active" : "") + '" href="#/boards/' + esc(b.id) + '"><strong>' + esc(b.name) + "</strong><span class=\"meta\">" + n + (n === 1 ? " pin" : " pins") + about + "</span></a>";
+        var flags = (b.secret ? " · Hidden from search" : "") + (b.coverPin ? " · Cover set" : "");
+      return '<a class="board-chip' + (selected && selected.id === b.id ? " active" : "") + '" href="#/boards/' + esc(b.id) + '"><strong>' + esc(b.name) + "</strong><span class=\"meta\">" + n + (n === 1 ? " pin" : " pins") + about + flags + "</span></a>";
       }).join("");
+    var chrome = xcall("boardChrome", selected) || "";
     var tiles = "";
     if (selected) {
       var pins = state.pins.filter(function (p) { return p.boardId === selected.id; });
+      pins = pins.filter(function (p) { return xcall("keepPin", { pin: p, board: selected }) !== false; });
+      pins.sort(function (a, b) {
+        var ao = typeof a.order === "number" ? a.order : a.createdAt || 0;
+        var bo = typeof b.order === "number" ? b.order : b.createdAt || 0;
+        return bo - ao;
+      });
       if (!pins.length) tiles = '<div class="empty-state"><h2>Nothing pinned here yet.</h2><p>Pin a clip from Discovery or from Home.</p></div>';
       else tiles = '<div class="masonry">' + pins.map(function (p, i) { return pinTile({ kind: p.kind, refId: p.refId, pinId: p.id }, i, true); }).join("") + "</div>";
     } else {
@@ -1093,7 +1225,7 @@
       tiles = items.length ? '<div class="masonry">' + items.map(function (entry, i) { return pinTile(entry, i, false); }).join("") + "</div>" : '<div class="empty-state"><h2>Nothing to pin yet.</h2></div>';
     }
     var tools = selected && selected ? '<button type="button" class="btn btn-quiet danger" data-action="delete-board" data-id="' + esc(selected.id) + '">Delete board</button>' : "";
-    return '<div class="wide-wrap"><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Boards</h2><button type="button" class="btn btn-primary" data-action="new-board">New board</button></div><div class="board-row">' + chips + "</div>" + tools + tiles + "</div>";
+    return '<div class="wide-wrap"><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Boards</h2><button type="button" class="btn btn-primary" data-action="new-board">New board</button></div><div class="board-row">' + chips + "</div>" + tools + chrome + tiles + "</div>";
   }
 
   function groupCardHTML(g) {
@@ -1119,7 +1251,9 @@
       var interested = rsvpCount(ev.id, "interested");
       var mine = state.rsvps[ev.id] || "";
       var del = ev.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-event" data-id="' + esc(ev.id) + '">Remove</button>' : "";
-      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + '</p><p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + del + "</div></article>";
+      var evGroup = ev.groupId ? findGroup(ev.groupId) : null;
+      var evExtra = (ev.live ? '<p class="meta">Live</p>' : "") + (evGroup ? '<p class="meta"><a href="#/group/' + esc(evGroup.id) + '">' + esc(evGroup.name) + "</a></p>" : "");
+      return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + "</p>" + evExtra + '<p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + del + "</div></article>";
     }).join("");
     return '<div class="wide-wrap"><div class="subtabs"><a href="#/groups">Groups</a><a class="active" href="#/groups/events">Events</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Events</h2><button type="button" class="btn btn-primary" data-action="new-event">New event</button></div><div class="cards">' + cards + "</div></div>";
   }
@@ -1128,20 +1262,26 @@
     if (!g) return '<div class="page-wrap"><div class="empty-state"><h2>That group is not on Roses.</h2><a class="btn btn-quiet" href="#/groups">Back to groups</a></div></div>';
     var joined = isMember(g.id);
     var n = memberCount(g.id);
-    var posts = state.posts.filter(function (p) { return p.groupId === g.id && !p.replyTo; }).sort(function (a, b) {
+    var posts = state.posts.filter(function (p) { return p.groupId === g.id && !p.replyTo; }).filter(function (p) {
+      return xcall("keepGroupPost", { post: p, group: g }) !== false;
+    }).sort(function (a, b) {
+      var ap = a.id === g.pinnedPost ? 1 : 0;
+      var bp = b.id === g.pinnedPost ? 1 : 0;
+      if (ap !== bp) return bp - ap;
       var aa = a.announcement ? 1 : 0;
       var bb = b.announcement ? 1 : 0;
       if (aa !== bb) return bb - aa;
       return b.createdAt - a.createdAt;
     });
     var composer = joined
-      ? '<form class="composer" data-form="group-post"><input type="hidden" name="group" value="' + esc(g.id) + '"><div style="flex:1"><label>Share with ' + esc(g.name) + '<textarea name="text" maxlength="1000" required></textarea></label><label class="check"><input type="checkbox" name="share" value="1"> Also show on your feed</label><label class="check"><input type="checkbox" name="announce" value="1"> Announcement</label><button class="btn btn-primary" type="submit">Post</button></div></form>'
+      ? '<form class="composer" data-form="group-post"><input type="hidden" name="group" value="' + esc(g.id) + '"><div style="flex:1"><label>Share with ' + esc(g.name) + '<textarea name="text" maxlength="1000" required></textarea></label><label class="check"><input type="checkbox" name="share" value="1"> Also show on your feed</label><label class="check"><input type="checkbox" name="announce" value="1"> Announcement</label><label class="check"><input type="checkbox" name="question" value="1"> Question</label><button class="btn btn-primary" type="submit">Post</button></div></form>'
       : '<p class="hint">Join this group to post.</p>';
     var rulesBtn = g.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="edit-rules" data-id="' + esc(g.id) + '">Edit rules</button>' : "";
     var del = g.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-group" data-id="' + esc(g.id) + '">Delete group</button>' : "";
     var rules = '<section class="card"><h3>Rules</h3><p>' + (g.rules ? esc(g.rules) : "No rules yet.") + "</p><p class=\"hint\">Rules are stored in this browser.</p></section>";
+    var groupTop = xcall("groupTop", g) || "";
     var memberLine = joined ? "You are a member. " : "";
-    return '<div class="page-wrap"><p class="meta"><a href="#/groups">Groups</a></p><h2 style="font-family:var(--serif)">' + esc(g.name) + "</h2><p>" + esc(g.description || "") + '</p><p class="meta">' + memberLine + (n === 0 ? "No members yet" : (n === 1 ? "1 member in this browser" : n + " members in this browser")) + '</p><div class="row"><button type="button" class="btn ' + (joined ? "btn-quiet" : "btn-primary") + '" data-action="join-group" data-id="' + esc(g.id) + '">' + (joined ? "Leave" : "Join") + "</button>" + rulesBtn + del + "</div>" + rules + composer + posts.map(postCard).join("") + "</div>";
+    return '<div class="page-wrap"><p class="meta"><a href="#/groups">Groups</a></p><h2 style="font-family:var(--serif)">' + esc(g.name) + "</h2><p>" + esc(g.description || "") + '</p><p class="meta">' + memberLine + (n === 0 ? "No members yet" : (n === 1 ? "1 member in this browser" : n + " members in this browser")) + '</p><div class="row"><button type="button" class="btn ' + (joined ? "btn-quiet" : "btn-primary") + '" data-action="join-group" data-id="' + esc(g.id) + '">' + (joined ? "Leave" : "Join") + "</button>" + rulesBtn + del + "</div>" + groupTop + rules + composer + posts.map(postCard).join("") + "</div>";
   }
 
   function pagesHTML() {
@@ -1201,7 +1341,11 @@
     if (!person) return '<div class="page-wrap"><div class="empty-state"><h2>That profile is not on Roses.</h2></div></div>';
     if (pr.tab === "edit" && person.id === "me") return editorHTML();
     var tab = pr.tab || "videos";
-    if (["videos", "posts", "media", "boards"].indexOf(tab) < 0) tab = "videos";
+    var customBody = null;
+    if (["videos", "posts", "media", "boards"].indexOf(tab) < 0) {
+      customBody = xcall("profileBody", { person: person, tab: tab });
+      if (customBody == null) tab = "videos";
+    }
     var followers = followerCount(person.id);
     var following = followingCount(person.id);
     var friends = person.id === "me" ? state.friendIds.length : 0;
@@ -1216,15 +1360,23 @@
       if (allowExternalSupport() && hasSupport(person)) actions += '<button type="button" class="btn btn-neon" data-action="support-open" data-who="' + esc(person.id) + '" data-external-support="1">Donate / Support</button>';
     }
     actions += '<button type="button" class="btn btn-quiet" data-action="system-share" data-url="' + esc(profileUrl) + '">Share profile</button>';
+    actions += xcall("profileActions", person) || "";
     if (person.id === "me") actions += '<a class="btn btn-quiet" href="#/library">Library</a>';
     var tabs = ["videos", "posts", "media", "boards"].map(function (name) {
       var label = name === "videos" ? "Videos" : name.charAt(0).toUpperCase() + name.slice(1);
       if (name === "videos") label = "Videos";
       return '<a class="' + (tab === name ? "active" : "") + '" href="' + profileTabHref(person.id, name) + '">' + (name === "videos" ? "Videos" : name === "posts" ? "Posts" : name === "media" ? "Media" : "Boards") + "</a>";
-    }).join("");
+    }).join("") + (xcall("profileTabLinks", person) || "");
     var body = "";
-    if (tab === "posts") {
-      var posts = state.posts.filter(function (p) { return !p.replyTo && !p.pageId && p.authorId === person.id; }).sort(byNewest);
+    if (customBody != null) body = customBody;
+    else if (tab === "posts") {
+      var posts = state.posts.filter(function (p) { return !p.replyTo && !p.pageId && p.authorId === person.id; });
+      posts.sort(function (a, b) {
+        var ap = a.id === person.pinnedPost ? 1 : 0;
+        var bp = b.id === person.pinnedPost ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        return b.createdAt - a.createdAt;
+      });
       body = posts.length ? posts.map(postCard).join("") : '<p class="empty">No notes yet.</p>';
     } else if (tab === "media") {
       var media = [];
@@ -1272,6 +1424,11 @@
         groupsLine = '<p class="meta">Groups · ' + joined.map(function (g) { return '<a href="#/group/' + esc(g.id) + '">' + esc(g.name) + "</a>"; }).join(", ") + "</p>";
       }
     }
+    var whoBits = [person.pronouns, person.location].filter(Boolean);
+    var whoMeta = whoBits.length ? '<p class="meta">' + esc(whoBits.join(" · ")) + "</p>" : "";
+    var linkLine = "";
+    if (person.link && /^https?:\/\//i.test(person.link)) linkLine = '<p><a href="' + esc(person.link) + '" target="_blank" rel="noopener noreferrer">' + esc(String(person.link).replace(/^https?:\/\//, "").slice(0, 48)) + "</a></p>";
+    var headExtra = whoMeta + linkLine + (xcall("profileHead", person) || "");
     var videoN = state.videos.filter(function (v) { return v.authorId === person.id; }).length;
     var noteN = state.posts.filter(function (p) { return p.authorId === person.id && !p.replyTo; }).length;
     var watchedMin = 0;
@@ -1284,7 +1441,7 @@
     var friendStat = person.id === "me" ? '<div><strong>' + friends + '</strong><span>Friends</span></div>' : "";
     var videoStat = '<div><strong>' + videoN + '</strong><span>Videos</span></div><div><strong>' + noteN + '</strong><span>Notes</span></div>' +
       (person.id === "me" ? '<div><strong>' + Math.round(watchedMin) + '</strong><span>Min watched</span></div>' : "");
-    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + '</p><div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + videoStat + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
+    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + "</p>" + headExtra + '<div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + videoStat + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
   }
   function editorHTML() {
     var me = getMe();
@@ -1306,6 +1463,11 @@
       '<label>Bio<textarea name="bio" maxlength="280">' + esc(me.bio || "") + "</textarea></label>" +
       "<p class=\"hint\">Accent</p><div class=\"swatches\">" + accents + "</div>" +
       "<p class=\"hint\">Avatar</p><div class=\"choices\">" + avatars + "</div>" +
+      '<label>Pronouns<input name="pronouns" maxlength="40" value="' + esc(me.pronouns || "") + '" placeholder="Optional" autocomplete="off"></label>' +
+      '<label>Location<input name="location" maxlength="60" value="' + esc(me.location || "") + '" placeholder="Optional" autocomplete="off"></label>' +
+      '<label>Link<input name="link" maxlength="200" value="' + esc(me.link || "") + '" placeholder="https://" inputmode="url" autocomplete="off"></label>' +
+      '<label class="check"><input type="checkbox" name="loop"' + (state.settings.loop !== false ? " checked" : "") + "> Loop clips</label>" +
+      '<p class="hint">Appearance</p><div class="choices"><label class="choice"><input type="radio" name="theme" value="light"' + (state.settings.theme !== "dark" ? " checked" : "") + "><span>Light</span></label><label class=\"choice\"><input type=\"radio\" name=\"theme\" value=\"dark\"" + (state.settings.theme === "dark" ? " checked" : "") + "><span>Dark</span></label></div>" +
       "<h3>Support links</h3><p class=\"hint\">Saved in this browser only. Roses never asks for a card number, password, or passkey, and it does not take the payment.</p>" +
       '<label>X Money handle<input name="xMoney" maxlength="16" value="' + esc(me.xMoney || "") + '" placeholder="@yourname" autocomplete="off"><span class="hint">The @name you use on X, such as @yourname</span></label>' +
       '<label>PayPal<input name="paypal" maxlength="80" value="' + esc(me.paypal || "") + '" placeholder="PayPal.me name" autocomplete="off"></label>' +
@@ -1335,7 +1497,7 @@
       '<p class="hint">For You puts clips you have not finished first. Counts on this device are only the ones stored here.</p>' +
       "<h3>Live</h3>" + roomBits +
       "<h3>Next event</h3>" + eventBit +
-      '<h3>Library</h3><a class="now-card" href="#/library"><strong>Saved, history, drafts</strong><span>' + saved + " saved · " + historyN + " watched · " + drafts + " drafts</span></a>";
+      '<h3>Library</h3><a class="now-card" href="#/library"><strong>Saved, history, drafts</strong><span>' + saved + " saved · " + historyN + " watched · " + drafts + " drafts</span></a>" + (xcall("nowExtra") || "");
   }
   function paintRail() {
     var rail = document.getElementById("now-rail");
@@ -1361,18 +1523,18 @@
       var recent = (state.recentSearches || []).map(function (item) {
         return '<a class="board-chip" href="#/find/' + encodeURIComponent(item) + '">' + esc(item) + "</a>";
       }).join("");
-      return '<div class="page-wrap"><h2 class="section-label">Search Roses</h2><p class="hint">Search looks through clips, notes, people, groups, pages, boards, events, and lives in this browser, plus public rooms the directory can see.</p>' +
+      return '<div class="page-wrap">' + (xcall("findChrome", "") || "") + '<h2 class="section-label">Search Roses</h2><p class="hint">Search looks through clips, notes, people, groups, pages, boards, events, and lives in this browser, plus public rooms the directory can see.</p>' +
         (recent ? '<div class="board-row">' + recent + "</div>" : '<p class="empty">Recent searches show up here.</p>') + "</div>";
     }
     var needle = q.toLowerCase();
     function hit(blob) { return String(blob || "").toLowerCase().indexOf(needle) >= 0; }
     var lives = listedRooms().filter(function (room) { return hit((room.title || "") + " " + (room.name || "") + " " + (room.handle || "")); });
-    var clips = state.videos.filter(function (v) { return !clipHidden(v.id) && hit((v.title || "") + " " + (v.caption || "") + " " + ((profile(v.authorId) || {}).name || "") + " " + ((profile(v.authorId) || {}).handle || "")); });
-    var notes = state.posts.filter(function (p) { return !p.replyTo && hit(p.text || ""); });
-    var people = Object.keys(state.profiles).map(function (id) { return state.profiles[id]; }).filter(function (p) { return p && hit((p.name || "") + " " + (p.handle || "") + " " + (p.bio || "")); });
+    var clips = state.videos.filter(function (v) { return !clipHidden(v.id) && !personHidden(v.authorId) && !textMuted((v.title || "") + " " + (v.caption || "")) && hit((v.title || "") + " " + (v.caption || "") + " " + ((profile(v.authorId) || {}).name || "") + " " + ((profile(v.authorId) || {}).handle || "")); });
+    var notes = state.posts.filter(function (p) { return !p.replyTo && !personHidden(p.authorId) && !textMuted(p.text) && hit(p.text || ""); });
+    var people = Object.keys(state.profiles).map(function (id) { return state.profiles[id]; }).filter(function (p) { return p && !personHidden(p.id) && hit((p.name || "") + " " + (p.handle || "") + " " + (p.bio || "")); });
     var groups = state.groups.filter(function (g) { return hit(g.name + " " + (g.description || "") + " " + (g.rules || "")); });
     var pages = state.pages.filter(function (p) { return hit(p.name + " " + p.handle + " " + (p.about || "")); });
-    var boards = state.boards.filter(function (b) { return hit(b.name + " " + (b.description || "")); });
+    var boards = state.boards.filter(function (b) { return !b.secret && hit(b.name + " " + (b.description || "")); });
     var events = state.events.filter(function (ev) { return hit(ev.name + " " + (ev.details || "")); });
     function block(title, inner) { return inner ? '<section class="search-block"><h3>' + esc(title) + "</h3>" + inner + "</section>" : ""; }
     var liveInner = lives.map(function (room) {
@@ -1392,8 +1554,10 @@
     var pageInner = pages.map(function (p) { return '<a class="search-row" href="#/page/' + esc(p.id) + '"><strong>' + esc(p.name) + "</strong><span>@" + esc(p.handle) + "</span></a>"; }).join("");
     var boardInner = boards.map(function (b) { return '<a class="search-row" href="#/boards/' + esc(b.id) + '"><strong>' + esc(b.name) + "</strong></a>"; }).join("");
     var eventInner = events.map(function (ev) { return '<a class="search-row" href="#/groups/events"><strong>' + esc(ev.name) + "</strong><span>" + esc(untilLabel(ev.when)) + "</span></a>"; }).join("");
-    var body = block("Live", liveInner) + block("Clips", clipInner) + block("Notes", noteInner) + block("People", peopleInner) + block("Groups", groupInner) + block("Pages", pageInner) + block("Boards", boardInner) + block("Events", eventInner);
-    return '<div class="page-wrap"><h2 class="section-label">Results for “' + esc(q) + '”</h2>' + (body || '<div class="empty-state"><h2>Nothing matched.</h2></div>') + "</div>";
+    var type = ui.findType || "";
+    function use(name) { return !type || type === name; }
+    var body = (use("live") ? block("Live", liveInner) : "") + (use("clips") ? block("Clips", clipInner) : "") + (use("notes") ? block("Notes", noteInner) : "") + (use("people") ? block("People", peopleInner) : "") + (use("groups") ? block("Groups", groupInner) : "") + (use("pages") ? block("Pages", pageInner) : "") + (use("boards") ? block("Boards", boardInner) : "") + (use("events") ? block("Events", eventInner) : "");
+    return '<div class="page-wrap">' + (xcall("findChrome", q) || "") + '<h2 class="section-label">Results for “' + esc(q) + '”</h2>' + (body || '<div class="empty-state"><h2>Nothing matched.</h2></div>') + "</div>";
   }
   function tagHTML() {
     var tag = String(route().a || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
@@ -1425,7 +1589,7 @@
       return '<a class="search-row" href="#/v/' + esc(v.id) + '"><strong>' + esc(v.title || "Clip") + "</strong><span>" + pct + "% watched · " + esc(ago(item.at)) + "</span></a>";
     }).join("");
     var highlightBits = (state.highlights || []).map(function (item) {
-      return '<article class="card"><strong>' + esc((profile(item.authorId) || {}).name || "Story") + "</strong><p>" + esc(item.text || "Highlight") + '</p><p class="meta">Kept ' + esc(ago(item.keptAt || item.createdAt)) + '</p><button type="button" class="btn btn-quiet" data-action="drop-highlight" data-id="' + esc(item.id) + '">Remove</button></article>';
+      return '<article class="card"><strong>' + esc((profile(item.authorId) || {}).name || "Story") + "</strong><p>" + esc(item.text || "Highlight") + '</p><p class="meta">Kept ' + esc(ago(item.keptAt || item.createdAt)) + '</p><div class="row"><button type="button" class="btn btn-quiet" data-action="highlight-open" data-id="' + esc(item.id) + '">Open</button><button type="button" class="btn btn-quiet" data-action="drop-highlight" data-id="' + esc(item.id) + '">Remove</button></div></article>';
     }).join("");
     var draftBits = (state.drafts || []).map(function (item) {
       return '<article class="card"><p>' + esc(item.text || "") + '</p><div class="row"><button type="button" class="btn btn-primary" data-action="use-draft" data-id="' + esc(item.id) + '">Use in composer</button><button type="button" class="btn btn-quiet" data-action="drop-draft" data-id="' + esc(item.id) + '">Delete</button></div></article>';
@@ -1444,10 +1608,13 @@
       section("Story highlights", highlightBits, "Open a story and keep it to save it past a day.") +
       section("Drafts", draftBits, "Save a note from the feed composer.") +
       section("Hidden clips", hiddenBits, "Hidden clips leave For You until you show them again.") +
+      (xcall("libraryExtra") || "") +
       "</div>";
   }
   function viewHTML() {
     var r = route();
+    var custom = xcall("view", r);
+    if (typeof custom === "string") return custom;
     if (r.name === "home" || r.name === "v" || r.name === "watch") return homeHTML();
     if (r.name === "feed" || r.name === "p") return feedHTML();
     if (r.name === "boards") return boardsHTML();
@@ -1772,6 +1939,13 @@
     else if (r.name === "library") document.title = "Library · Roses";
     else if (r.name === "find") document.title = "Search · Roses";
     else if (r.name === "tag") document.title = "#" + (r.a || "tag") + " · Roses";
+    else if (r.name === "explore") document.title = "Explore · Roses";
+    else if (r.name === "inbox") document.title = "Inbox · Roses";
+    else if (r.name === "messages") document.title = "Messages · Roses";
+    else if (r.name === "saved") document.title = "Saved · Roses";
+    else if (r.name === "lists" || r.name === "list") document.title = "Lists · Roses";
+    else if (r.name === "playlists" || r.name === "playlist" || r.name === "queue") document.title = "Watch · Roses";
+    else if (r.name === "settings") document.title = "Settings · Roses";
     maybeOpenRoutedWatch();
   }
   function goHome() {
@@ -1805,7 +1979,7 @@
   }
   function openNewVideo() {
     clearPendingFile();
-    openModal(modalWrap("New video", '<form data-form="video"><p class="hint">Choose a built-in clip, or add a photo or video from this device.</p>' + clipChoices() + '<button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="video">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><label>Caption<textarea name="caption" maxlength="300"></textarea></label><button class="btn btn-primary" type="submit">Post to videos</button></form>'));
+    openModal(modalWrap("New video", '<form data-form="video"><p class="hint">Choose a built-in clip, or add a photo or video from this device.</p>' + clipChoices() + '<button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="video">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><label>Caption<textarea name="caption" maxlength="300"></textarea></label><label>Alt text<input name="alt" maxlength="180" placeholder="Optional"></label><button class="btn btn-primary" type="submit">Post to videos</button></form>'));
   }
   function openPair(kind, id) {
     var v = videoById(id);
@@ -1825,6 +1999,7 @@
       ? '<button type="button" class="btn btn-quiet" data-action="system-share" data-url="' + esc(url) + '">Share sheet</button>' : "";
     openModal(modalWrap("Share", '<div class="row"><button type="button" class="btn btn-primary" data-action="copy-link" data-url="' + esc(url) + '">Copy link</button>' + sys +
       (kind === "video" ? '<button type="button" class="btn btn-quiet" data-action="repost-video" data-id="' + esc(id) + '">Repost to feed</button>' : '<button type="button" class="btn btn-quiet" data-action="repost-post" data-id="' + esc(id) + '">Repost</button>') +
+      (xcall("shareExtra", { kind: kind, id: id }) || "") +
       '<button type="button" class="btn btn-quiet" data-action="pin" data-kind="' + esc(kind) + '" data-id="' + esc(id) + '">Pin to a board</button></div>'));
   }
   function openPin(kind, id) {
@@ -1960,7 +2135,7 @@
     var camNote = canUseCamera()
       ? "If you allow it, this browser can use your camera and microphone. If you decline, or none is available, the Roses Live Studio is used instead."
       : "This page is not allowed to open a camera. It needs localhost or HTTPS. The Roses Live Studio will be used.";
-    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' Starting lists this room on the LIVE tab so anyone can watch and chat. The name they see is the display name in this browser. It is not a verified account. Up to ' + viewerCap() + ' viewers can receive the picture, and there is no relay.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><label>Rose goal <span class="hint">Optional. Leave empty for none. The count is roses people actually send.</span><input name="goal" inputmode="numeric" maxlength="7" placeholder="0"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
+    root.innerHTML = '<div class="live-ready" data-action="close-live-ready"><div class="live-ready-card"><h2 id="live-ready-title">Go Live</h2><p>' + camNote + ' Starting lists this room on the LIVE tab so anyone can watch and chat. The name they see is the display name in this browser. It is not a verified account. Up to ' + viewerCap() + ' viewers can receive the picture, and there is no relay.</p><form data-form="live-start"><label>Title<input name="title" maxlength="80" value="Roses live"></label><label>Topic<input name="topic" maxlength="40" placeholder="Optional"></label><label>Rose goal <span class="hint">Optional. Leave empty for none. The count is roses people actually send.</span><input name="goal" inputmode="numeric" maxlength="7" placeholder="0"></label><div class="row"><button type="button" class="btn btn-quiet" data-action="close-live-ready">Cancel</button><button class="btn btn-live" type="submit">Start room</button></div></form></div></div>';
   }
   function canUseCamera() {
     if (location.protocol === "file:") return false;
@@ -2013,13 +2188,14 @@
       '<div class="live-top"><span class="badge"><span class="live-dot"></span> LIVE</span><span id="live-who"></span><span data-live-clock>' + formatDuration(opts.elapsed || 0) + '</span><span id="live-watching">1 watching</span>' + tools + '</div>' +
       '<p id="live-mode-label" class="live-mode">' + esc(opts.label || "") + '</p></div>' +
       '<aside class="live-side"><div id="live-goal" class="live-goal" hidden></div><div id="live-people" class="live-people"></div>' +
+      '<div id="live-pin" class="live-pin" hidden></div>' +
       '<div id="live-chat" class="live-chat" aria-live="polite">' + (opts.chat || "") + '</div>' +
       '<form class="chat-form" data-form="chat"><label class="sr" for="chat-text">Message</label><input id="chat-text" name="text" maxlength="280" placeholder="Say something. Names are not verified."><button class="btn btn-primary" type="submit">Send</button></form>' +
       '<div class="live-actions"><button type="button" class="btn btn-quiet" data-action="live-rose" style="color:white;border-color:rgba(255,255,255,.4)">Rose <span id="live-rose-count">' + (opts.roses || 0) + '</span></button>' +
       '<button type="button" class="btn btn-quiet" data-action="live-react" data-react="heart" style="color:white;border-color:rgba(255,255,255,.4)">Heart</button>' +
       '<button type="button" class="btn btn-quiet" data-action="live-react" data-react="fire" style="color:white;border-color:rgba(255,255,255,.4)">Fire</button>' +
       '<button type="button" class="btn btn-quiet" data-action="live-fullscreen" style="color:white;border-color:rgba(255,255,255,.4)">Full screen</button>' +
-      pip + extra + link + support + "</div>" +
+      pip + (xcall("liveTools") || "") + extra + link + support + "</div>" +
       frames +
       '<p id="live-note" class="live-note">' + esc(opts.note || "") + "</p></aside></section>";
   }
@@ -2100,7 +2276,9 @@
   }
   function setLiveLabel(text) {
     var el = document.getElementById("live-mode-label");
-    if (el) el.textContent = text;
+    if (!el) return;
+    if (liveSession && liveSession.topic) text = text + " · " + liveSession.topic;
+    el.textContent = text;
   }
   function setLiveNote(text) {
     var el = document.getElementById("live-note");
@@ -2157,6 +2335,7 @@
     var chip = document.getElementById("live-chip");
     if (chip) chip.hidden = true;
     applyHostChrome();
+    xcall("paintLivePin");
   }
   function stopTracks(stream) {
     if (!stream) return;
@@ -2256,6 +2435,7 @@
         onViewers: function (n) {
           if (liveSession !== session) return;
           session.viewers = n;
+          session.peak = Math.max(session.peak || 0, n);
           setWatchingText(n);
           refreshLiveTab();
         },
@@ -2296,9 +2476,11 @@
       for (var i = 0; i < nodes.length; i++) nodes[i].textContent = text;
     }, 1000);
   }
-  function startLive(title, goal) {
+  function startLive(title, goal, topic) {
     var session = {
       title: title || "Roses live",
+      topic: String(topic || "").trim().slice(0, 40),
+      peak: 0,
       roomId: uid("live"),
       hostId: "",
       startedAt: Date.now(),
@@ -2414,6 +2596,17 @@
     if (chip) chip.hidden = true;
     fillView({ keepScroll: true });
     syncPlayback();
+    if (ending) {
+      xcall("liveEnded", {
+        title: ending.title || "Roses live",
+        startedAt: ending.startedAt,
+        roses: ending.roses || 0,
+        chat: (ending.chat || []).length,
+        viewers: ending.viewers || 0,
+        peak: ending.peak || ending.viewers || 0,
+        topic: ending.topic || ""
+      });
+    }
   }
   function burstRoses() {
     var session = liveSession || watchSession;
@@ -2455,14 +2648,20 @@
     session.chat = session.chat || [];
     session.chatIds = session.chatIds || {};
     if (item.id && session.chatIds[item.id]) return;
+    if (xcall("allowChat", item) === false) {
+      if (item.from === "me") toast("Hidden on this device by a word you set. It was not sent.");
+      return false;
+    }
     if (item.id) session.chatIds[item.id] = 1;
     session.chat.push(item);
+    xcall("onChat", item);
     var chat = document.getElementById("live-chat");
     if (chat) {
       var near = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 64;
       chat.insertAdjacentHTML("beforeend", chatItemHTML(item));
       if (near || chat.childElementCount < 3) chat.scrollTop = chat.scrollHeight;
     }
+    return true;
   }
   function liveSig() {
     var parts = [liveNetStatus];
@@ -2836,10 +3035,12 @@
     if (story.mediaId && story.mediaType === "video") inner += '<video data-media-id="' + esc(story.mediaId) + '" data-autoplay playsinline muted></video>';
     else if (story.mediaId) inner += '<img alt="" data-media-id="' + esc(story.mediaId) + '">';
     if (story.text) inner += "<p>" + esc(story.text) + "</p>";
+    var mineStory = story.authorId === "me" ? '<button type="button" class="btn btn-quiet" data-action="archive-story" data-id="' + esc(story.id) + '">Archive</button>' : "";
+    var storyExtra = xcall("storyChrome", story) || "";
     document.getElementById("story-root").innerHTML =
-      '<div class="story-screen" role="dialog" aria-modal="true" aria-label="Story"><div class="story-card" style="background:linear-gradient(180deg,' + accent.c + "," + accent.a + ')">' +
-      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="story-who"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">' + ago(story.createdAt) + '</div></span><button type="button" class="btn btn-quiet" data-action="keep-story" data-id="' + esc(story.id) + '">Keep</button><button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
-      '<div class="story-body">' + inner + '</div><button type="button" class="zone left" data-action="story-prev" aria-label="Previous story"></button><button type="button" class="zone right" data-action="story-next" aria-label="Next story"></button></div></div>';
+      '<div class="story-screen" role="dialog" aria-modal="true" aria-label="Story"><div class="story-card' + (storyExtra ? " has-extra" : "") + '" style="background:linear-gradient(180deg,' + accent.c + "," + accent.a + ')">' +
+      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="story-who"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">' + ago(story.createdAt) + (story.audience === "close" ? " · Close friends" : "") + '</div></span><button type="button" class="btn btn-quiet" data-action="keep-story" data-id="' + esc(story.id) + '">Keep</button>' + mineStory + '<button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
+      '<div class="story-body">' + inner + "</div>" + (storyExtra ? '<div class="story-extra">' + storyExtra + "</div>" : "") + '<button type="button" class="zone left" data-action="story-prev" aria-label="Previous story"></button><button type="button" class="zone right" data-action="story-next" aria-label="Next story"></button></div></div>';
     hydrateMedia(document.getElementById("story-root"));
   }
   function openStory(authorId, index) {
@@ -2991,7 +3192,8 @@
         mediaType: media ? media.type : "",
         createdAt: Date.now(),
         duration: media && media.type === "video" ? 12 : 12,
-        tags: parseTags(caption)
+        tags: parseTags(caption),
+        alt: (data.alt || "").trim().slice(0, 180)
       });
       closeModal();
       toast("Posted to your videos");
@@ -3055,6 +3257,7 @@
   }
   function handleForm(kind, form) {
     var data = formValues(form);
+    if (xcall("form", { kind: kind, data: data, form: form }) === true) return;
     if (kind === "post") {
       var text = (data.text || "").trim();
       var isLong = !!(form.querySelector('[name="long"]') && form.querySelector('[name="long"]').checked);
@@ -3062,6 +3265,7 @@
       if (!isLong && text.length > 500) { toast("Short notes stay under 500 characters, or mark it as a long note."); return; }
       var draftFile = pending.file;
       function commitPost(media) {
+        var friendsOn = !!(form.querySelector('[name="friends"]') && form.querySelector('[name="friends"]').checked);
         state.posts.unshift({
           id: uid("p"),
           authorId: "me",
@@ -3070,6 +3274,8 @@
           tags: parseTags(text),
           mediaId: media ? media.id : "",
           mediaType: media ? media.type : "",
+          alt: (data.alt || "").trim().slice(0, 180),
+          audience: friendsOn ? "friends" : "all",
           createdAt: Date.now()
         });
         ui.draft = "";
@@ -3139,7 +3345,7 @@
       return;
     }
     if (kind === "live-start") {
-      startLive((data.title || "").trim() || "Roses live", data.goal);
+      startLive((data.title || "").trim() || "Roses live", data.goal, data.topic);
       return;
     }
     if (kind === "chat") {
@@ -3155,7 +3361,10 @@
         at: Date.now(),
         from: "me"
       };
-      pushChat(item);
+      if (pushChat(item) === false) {
+        form.reset();
+        return;
+      }
       if (window.RosesLiveNet) window.RosesLiveNet.sendChat(item);
       form.reset();
       return;
@@ -3185,6 +3394,15 @@
       me.venmo = venmo || "";
       me.chime = chime || "";
       me.donateNote = (data.donateNote || "").trim().slice(0, 140);
+      me.pronouns = (data.pronouns || "").trim().slice(0, 40);
+      me.location = (data.location || "").trim().slice(0, 60);
+      var linkRaw = (data.link || "").trim();
+      var link = safeHttp(linkRaw);
+      if (linkRaw && !link) { toast("Use a full http or https link."); return; }
+      me.link = link;
+      state.settings.theme = data.theme === "dark" ? "dark" : "light";
+      var loopBox = form.querySelector('[name="loop"]');
+      if (loopBox) state.settings.loop = !!loopBox.checked;
       var box = form.querySelector('[name="showExternalSupport"]');
       if (box) state.settings.showExternalSupport = !!box.checked;
       save();
@@ -3196,7 +3414,9 @@
     if (kind === "group") {
       var gname = (data.name || "").trim();
       if (!gname) { toast("Name the group."); return; }
-      state.groups.unshift({ id: uid("g"), name: gname.slice(0, 60), description: (data.description || "").trim().slice(0, 280), accent: data.accent || "crimson", createdBy: "me", createdAt: Date.now() });
+      var newGroupId = uid("g");
+      state.groups.unshift({ id: newGroupId, name: gname.slice(0, 60), description: (data.description || "").trim().slice(0, 280), accent: data.accent || "crimson", createdBy: "me", createdAt: Date.now() });
+      state.groupMembers[newGroupId] = ["me"];
       save();
       closeModal();
       toast("Group created");
@@ -3210,7 +3430,7 @@
       if (!gt) return;
       state.posts.unshift({
         id: uid("p"), authorId: "me", groupId: g.id, shareToFeed: data.share === "1" || !!(form.querySelector('[name="share"]') && form.querySelector('[name="share"]').checked),
-        kind: "note", text: gt, tags: parseTags(gt), announcement: !!(form.querySelector('[name="announce"]') && form.querySelector('[name="announce"]').checked), createdAt: Date.now()
+        kind: "note", text: gt, tags: parseTags(gt), announcement: !!(form.querySelector('[name="announce"]') && form.querySelector('[name="announce"]').checked), question: !!(form.querySelector('[name="question"]') && form.querySelector('[name="question"]').checked), topicId: ui.groupTopic || "", createdAt: Date.now()
       });
       save();
       toast("Posted in " + g.name);
@@ -3221,7 +3441,7 @@
       var ename = (data.name || "").trim();
       var when = data.when ? new Date(data.when).getTime() : 0;
       if (!ename || !when) { toast("Add a name and a time."); return; }
-      state.events.unshift({ id: uid("e"), name: ename.slice(0, 80), details: (data.details || "").trim().slice(0, 400), where: (data.where || "").trim().slice(0, 80), when: when, createdBy: "me", createdAt: Date.now() });
+      state.events.unshift({ id: uid("e"), name: ename.slice(0, 80), details: (data.details || "").trim().slice(0, 400), where: (data.where || "").trim().slice(0, 80), when: when, createdBy: "me", createdAt: Date.now(), groupId: data.group && findGroup(data.group) ? data.group : "", live: data.live === "1" });
       save();
       closeModal();
       toast("Event created");
@@ -3297,7 +3517,7 @@
           return;
         }
       }
-      state.pins.unshift({ id: uid("pin"), boardId: boardId, kind: pin.kind, refId: pin.id, note: (data.note || "").trim().slice(0, 140), order: Date.now(), createdAt: Date.now() });
+      state.pins.unshift({ id: uid("pin"), boardId: boardId, kind: pin.kind, refId: pin.id, note: (data.note || "").trim().slice(0, 140), order: Date.now(), createdAt: Date.now(), sectionId: (ui.boardFor === boardId ? (ui.boardSection || "") : "") });
       save();
       closeModal();
       toast("Pinned");
@@ -3315,6 +3535,7 @@
           bg: data.bg || "crimson",
           mediaId: media ? media.id : "",
           mediaType: media ? media.type : "",
+          audience: data.audience === "close" ? "close" : "all",
           createdAt: Date.now()
         });
         save();
@@ -3428,6 +3649,7 @@
       return;
     }
     var action = btn.getAttribute("data-action");
+    if (xcall("action", { action: action, btn: btn, event: e }) === true) return;
     if (action === "modal-close") {
       if (e.target.closest(".modal")) return;
       closeModal();
@@ -3766,7 +3988,8 @@
       return;
     }
     if (action === "new-event") {
-      openModal(modalWrap("New event", '<form data-form="event"><label>Name<input name="name" required maxlength="80"></label><label>When<input type="datetime-local" name="when" required></label><label>Where<input name="where" maxlength="80"></label><label>Details<textarea name="details" maxlength="400"></textarea></label><button class="btn btn-primary" type="submit">Create event</button></form>'));
+      var eventGroups = '<option value="">No group</option>' + state.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + "</option>"; }).join("");
+      openModal(modalWrap("New event", '<form data-form="event"><label>Name<input name="name" required maxlength="80"></label><label>When<input type="datetime-local" name="when" required></label><label>Where<input name="where" maxlength="80"></label><label>Group<select name="group">' + eventGroups + '</select></label><label class="check"><input type="checkbox" name="live" value="1"> This event is a live</label><label>Details<textarea name="details" maxlength="400"></textarea></label><button class="btn btn-primary" type="submit">Create event</button></form>'));
       return;
     }
     if (action === "new-page") {
@@ -3786,7 +4009,7 @@
       var bgs = ACCENT_IDS.map(function (id, idx) {
         return '<label class="swatch"><input type="radio" name="bg" value="' + id + '"' + (idx === 0 ? " checked" : "") + "><i style=\"background:" + ACCENTS[id].a + '"></i></label>';
       }).join("");
-      openModal(modalWrap("Add your story", '<form data-form="story"><label>Words<textarea name="text" maxlength="180"></textarea></label><p class="hint">Color</p><div class="swatches">' + bgs + '</div><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="story">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><button class="btn btn-primary" type="submit">Add story</button></form>'));
+      openModal(modalWrap("Add your story", '<form data-form="story"><label>Words<textarea name="text" maxlength="180"></textarea></label><p class="hint">Color</p><div class="swatches">' + bgs + '</div><button type="button" class="btn btn-quiet" data-action="file-pick" data-intent="story">Add a photo or video</button><p class="file-chosen hint"></p><div class="file-preview"></div><label class="check"><input type="checkbox" name="audience" value="close"> Close friends</label><p class="hint">Close friends stories stay out of the main row until that filter is on. They stay on this device.</p><button class="btn btn-primary" type="submit">Add story</button></form>'));
       return;
     }
     if (action === "story-open") { openStory(btn.getAttribute("data-author"), 0); return; }
@@ -3879,6 +4102,7 @@
       return;
     }
     if (typing) return;
+    if (xcall("key", e) === true) return;
     var r = route();
     if ((r.name === "home" || r.name === "v") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       var stage = document.querySelector(".stage");
@@ -3920,6 +4144,7 @@
     if (liveSession) haltLiveMedia(liveSession);
   }
   function onHash() {
+    document.body.classList.remove("show-now");
     ui.holdStoryRefresh = true;
     closeModal();
     closeStory();
@@ -3995,10 +4220,123 @@
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("beforeunload", onLeave);
   }
+  function coreApi() {
+    return {
+      get state() { return state; },
+      get ui() { return ui; },
+      get live() { return liveSession; },
+      get watch() { return watchSession; },
+      esc: esc,
+      uid: uid,
+      ago: ago,
+      save: save,
+      toast: toast,
+      icon: icon,
+      avatarSVG: avatarSVG,
+      linkify: linkify,
+      parseTags: parseTags,
+      textHas: textHas,
+      profile: profile,
+      getMe: getMe,
+      videoById: videoById,
+      postById: postById,
+      findGroup: findGroup,
+      findBoard: findBoard,
+      findEvent: findEvent,
+      findPage: findPage,
+      route: route,
+      fillView: fillView,
+      fillTopbar: fillTopbar,
+      renderAll: renderAll,
+      openModal: openModal,
+      closeModal: closeModal,
+      modalWrap: modalWrap,
+      personHref: personHref,
+      personLink: personLink,
+      formatWhen: formatWhen,
+      untilLabel: untilLabel,
+      formatDuration: formatDuration,
+      isMember: isMember,
+      memberCount: memberCount,
+      byNewest: byNewest,
+      isSaved: isSaved,
+      commentCount: commentCount,
+      reactionControl: reactionControl,
+      setReaction: setReaction,
+      refreshCommentCount: refreshCommentCount,
+      stillCanvas: stillCanvas,
+      videoCard: videoCard,
+      postCard: postCard,
+      listedRooms: listedRooms,
+      linkFor: linkFor,
+      copyText: copyText,
+      systemShare: systemShare,
+      haptic: haptic,
+      storiesByAuthor: storiesByAuthor,
+      activeStories: activeStories,
+      allowExternalSupport: allowExternalSupport,
+      hasSupport: hasSupport,
+      cleanHandle: cleanHandle,
+      handleTaken: handleTaken,
+      paintRail: paintRail,
+      clipHidden: clipHidden,
+      watchedFraction: watchedFraction,
+      mediaURL: mediaURL,
+      syncBodyClass: syncBodyClass,
+      formValues: formValues,
+      pushChat: pushChat,
+      offerUndo: offerUndo,
+      currentVideo: function () {
+        for (var i = 0; i < playerList.length; i++) if (playerList[i].playing) return playerList[i].rec;
+        return playerList.length ? playerList[0].rec : null;
+      },
+      fullscreenCurrent: function () {
+        var card = null;
+        for (var i = 0; i < playerList.length; i++) if (playerList[i].playing) card = playerList[i].card;
+        if (!card && playerList.length) card = playerList[0].card;
+        if (!card) return;
+        var video = card.querySelector("video");
+        if (card.requestFullscreen) {
+          var asked = card.requestFullscreen();
+          if (asked && asked.catch) asked.catch(function () {
+            if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+          });
+        } else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      },
+      toggleMute: function () {
+        state.settings.muted = !state.settings.muted;
+        save();
+        applyMuteButtons();
+      },
+      setLoop: function (on) {
+        state.settings.loop = !!on;
+        save();
+        var vids = document.querySelectorAll("video.clip-video");
+        for (var i = 0; i < vids.length; i++) vids[i].loop = !!on;
+      },
+      pauseStory: function () {
+        if (!ui.story || ui.story.paused) return;
+        ui.story.paused = true;
+        ui.story.elapsed = performance.now() - ui.story.t0;
+        if (ui.story.raf) cancelAnimationFrame(ui.story.raf);
+      },
+      resumeStory: function () {
+        if (!ui.story || !ui.story.paused) return;
+        ui.story.paused = false;
+        ui.story.t0 = performance.now() - (ui.story.elapsed || 0);
+        if (motionOK()) ui.story.raf = requestAnimationFrame(storyTick);
+      }
+    };
+  }
   function boot() {
     var splash = document.getElementById("boot");
     if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
     state = hydrate(load());
+    try {
+      if (window.RosesExpand && window.RosesExpand.attach) window.RosesExpand.attach(coreApi());
+    } catch (err) {
+      if (window.console && console.error) console.error(err);
+    }
     save();
     syncBodyClass();
     buildShell();
@@ -4006,6 +4344,11 @@
     bindKeyboardInset();
     renderAll();
     updateComposerCount();
+    try {
+      if (window.RosesExpand && window.RosesExpand.afterBoot) window.RosesExpand.afterBoot();
+    } catch (err2) {
+      if (window.console && console.error) console.error(err2);
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
