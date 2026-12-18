@@ -235,7 +235,9 @@ struct RosesWebView: UIViewRepresentable {
         context.coordinator.makeWebView()
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.pushSafeArea(uiView)
+    }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         private var server: LocalWebServer?
@@ -392,6 +394,16 @@ struct RosesWebView: UIViewRepresentable {
             if showedLoadError { return }
             showedLoadError = true
             webView.loadHTMLString(Self.notice("Roses could not load its pages from this device."), baseURL: nil)
+        }
+
+        func pushSafeArea(_ webView: WKWebView) {
+            let insets = webView.safeAreaInsets
+            let js = "document.documentElement.style.setProperty('--sat','\(insets.top)px');document.documentElement.style.setProperty('--sab','\(insets.bottom)px');document.documentElement.style.setProperty('--sal','\(insets.left)px');document.documentElement.style.setProperty('--sar','\(insets.right)px');"
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            pushSafeArea(webView)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

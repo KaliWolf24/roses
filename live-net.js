@@ -454,6 +454,7 @@
       mode: info.mode === "camera" ? "camera" : "studio",
       viewers: Math.max(0, Math.min(MAX_VIEWERS, parseInt(info.viewers, 10) || 0)),
       roses: Math.max(0, Math.min(1000000, parseInt(info.roses, 10) || 0)),
+      goal: Math.max(0, Math.min(1000000, parseInt(info.goal, 10) || 0)),
       hostId: hostId,
       startedAt: Number(info.startedAt) || beat,
       beat: beat
@@ -496,7 +497,7 @@
     if (tombs[id]) delete tombs[id];
     var prev = rooms[id];
     if (prev && prev.beat > clean.beat) return;
-    if (prev && prev.beat === clean.beat && prev.viewers === clean.viewers && prev.roses === clean.roses && prev.title === clean.title && prev.name === clean.name) return;
+    if (prev && prev.beat === clean.beat && prev.viewers === clean.viewers && prev.roses === clean.roses && prev.goal === clean.goal && prev.title === clean.title && prev.name === clean.name && prev.mode === clean.mode) return;
     rooms[id] = clean;
     queueEmit();
     if (watch && watch.roomId === id && watch.hooks.onMeta) {
@@ -555,6 +556,35 @@
       var rose = { id: plain(msg.id, 48), name: plain(msg.name, 40) || "Creator", from: plain(msg.from, 40) };
       var roseHook = host && host.roomId === roomId ? host.hooks.onRose : watch.hooks.onRose;
       if (roseHook) try { roseHook(rose); } catch (e) {}
+      return;
+    }
+    if (msg.kind === "react") {
+      var reactName = msg.react === "fire" || msg.react === "heart" || msg.react === "rose" ? msg.react : "";
+      if (!reactName) return;
+      var reactHook = host && host.roomId === roomId ? host.hooks.onReact : (watch && watch.hooks.onReact);
+      if (reactHook) try { reactHook({ id: plain(msg.id, 48), name: plain(msg.name, 40) || "Creator", react: reactName, from: plain(msg.from, 40) }); } catch (eReact) {}
+      return;
+    }
+    if (msg.kind === "hide") {
+      var target = plain(msg.target, 48);
+      if (!target) return;
+      if (watch && watch.roomId === roomId && msg.from !== watch.hostId) return;
+      var hideHook = host && host.roomId === roomId ? host.hooks.onHide : (watch && watch.hooks.onHide);
+      if (hideHook) try { hideHook({ id: target }); } catch (eHide) {}
+      return;
+    }
+    if (msg.kind === "here" || msg.kind === "gone") {
+      var presenceHook = host && host.roomId === roomId ? host.hooks.onPresence : (watch && watch.hooks.onPresence);
+      if (presenceHook) {
+        try {
+          presenceHook({
+            kind: msg.kind,
+            name: plain(msg.name, 40) || "Creator",
+            handle: String(msg.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
+            from: plain(msg.from, 40)
+          });
+        } catch (eHere) {}
+      }
       return;
     }
     var text = plain(msg.text, 280);
@@ -875,6 +905,7 @@ function peerUp(pc) {
         mode: meta && meta.mode === "camera" ? "camera" : "studio",
         viewers: 0,
         roses: Math.max(0, parseInt(meta && meta.roses, 10) || 0),
+        goal: Math.max(0, Math.min(1000000, parseInt(meta && meta.goal, 10) || 0)),
         hostId: "",
         startedAt: Number(meta && meta.startedAt) || Date.now(),
         beat: Date.now()
@@ -894,6 +925,7 @@ function peerUp(pc) {
   function updateHost(partial) {
     if (!host || host.closed || !partial) return;
     if (partial.roses != null) host.meta.roses = Math.max(0, parseInt(partial.roses, 10) || 0);
+    if (partial.goal != null) host.meta.goal = Math.max(0, Math.min(1000000, parseInt(partial.goal, 10) || 0));
     if (partial.title) host.meta.title = plain(partial.title, 80) || host.meta.title;
     scheduleInfo();
   }
@@ -1003,6 +1035,16 @@ function peerUp(pc) {
   function endWatch() {
     if (!watch) return;
     var current = watch;
+    if (current.displayName && pool) {
+      pool.publish(topic(current.roomId, "chat"), JSON.stringify({
+        kind: "gone",
+        id: rid("p"),
+        from: current.watchId,
+        name: current.displayName,
+        handle: current.displayHandle || "",
+        mid: rid("m")
+      }), false);
+    }
     current.closed = true;
     if (current.joinTimer) clearInterval(current.joinTimer);
     if (current.frameTimer) clearInterval(current.frameTimer);
@@ -1055,6 +1097,54 @@ function peerUp(pc) {
     remember(body.id);
     return pool.publish(topic(roomId, "chat"), JSON.stringify(body), false) > 0;
   }
+  function setWatchProfile(name, handle) {
+    if (!watch || watch.closed) return;
+    watch.displayName = plain(name, 40) || "Creator";
+    watch.displayHandle = String(handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20);
+  }
+  function sendPresence(kind) {
+    if (!watch || watch.closed || !pool) return false;
+    var body = {
+      kind: kind === "gone" ? "gone" : "here",
+      id: rid("p"),
+      from: watch.watchId,
+      name: watch.displayName || "Creator",
+      handle: watch.displayHandle || "",
+      mid: rid("m")
+    };
+    remember(body.id);
+    return pool.publish(topic(watch.roomId, "chat"), JSON.stringify(body), false) > 0;
+  }
+  function sendReact(msg) {
+    var roomId = currentRoom();
+    if (!roomId || !pool) return false;
+    var react = msg && (msg.react === "fire" || msg.react === "heart" || msg.react === "rose") ? msg.react : "";
+    if (!react) return false;
+    var body = {
+      kind: "react",
+      react: react,
+      id: plain(msg && msg.id, 48) || rid("e"),
+      from: myId(),
+      name: plain(msg && msg.name, 40) || "Creator",
+      mid: rid("m")
+    };
+    remember(body.id);
+    return pool.publish(topic(roomId, "chat"), JSON.stringify(body), false) > 0;
+  }
+  function sendHide(targetId) {
+    var roomId = currentRoom();
+    if (!host || host.closed || !roomId || !pool) return false;
+    var body = {
+      kind: "hide",
+      target: plain(targetId, 48),
+      id: rid("h"),
+      from: host.hostId,
+      mid: rid("m")
+    };
+    if (!body.target) return false;
+    remember(body.id);
+    return pool.publish(topic(roomId, "chat"), JSON.stringify(body), false) > 0;
+  }
 
   setInterval(function () {
     var now = Date.now();
@@ -1090,6 +1180,10 @@ function peerUp(pc) {
     retryWatch: retryWatch,
     endWatch: endWatch,
     sendChat: sendChat,
-    sendRose: sendRose
+    sendRose: sendRose,
+    sendReact: sendReact,
+    sendHide: sendHide,
+    sendPresence: sendPresence,
+    setWatchProfile: setWatchProfile
   };
 })();
