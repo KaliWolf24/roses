@@ -385,6 +385,11 @@
     data.journal = Array.isArray(data.journal) ? data.journal : [];
     data.watches = Array.isArray(data.watches) ? data.watches : [];
     data.watchSeen = data.watchSeen && typeof data.watchSeen === "object" && !Array.isArray(data.watchSeen) ? data.watchSeen : {};
+    data.offers = Array.isArray(data.offers) ? data.offers : [];
+    data.splitSheets = Array.isArray(data.splitSheets) ? data.splitSheets : [];
+    data.earnings = Array.isArray(data.earnings) ? data.earnings : [];
+    var earnGoal = Number(data.settings.earnGoalCents);
+    data.settings.earnGoalCents = earnGoal > 0 && earnGoal < 1000000000 ? Math.round(earnGoal) : 0;
     data.noteChecks = data.noteChecks && typeof data.noteChecks === "object" && !Array.isArray(data.noteChecks) ? data.noteChecks : {};
     data.storyOverlays = data.storyOverlays && typeof data.storyOverlays === "object" && !Array.isArray(data.storyOverlays) ? data.storyOverlays : {};
     data.storyLinks = data.storyLinks && typeof data.storyLinks === "object" && !Array.isArray(data.storyLinks) ? data.storyLinks : {};
@@ -741,6 +746,8 @@
             '<a class="quiet-link" href="#/saved">Saved</a>' +
             '<a class="quiet-link" href="#/library">Library</a>' +
             '<a class="quiet-link" href="#/settings">Settings</a>' +
+            '<a class="quiet-link" href="#/guide">How to use</a>' +
+            '<a class="quiet-link" href="#/money">Monetization</a>' +
             '<a class="quiet-link" href="./privacy.html">Privacy</a>' +
             '<a class="me-card" href="#/profile"><span class="avatar" id="side-avatar"></span><span><strong id="side-name">Creator</strong><span id="side-handle">@creator</span></span></a>' +
           "</div>" +
@@ -857,6 +864,8 @@
       '<a href="#/read">Read later</a>' +
       '<a href="#/rundown">Rundown</a>' +
       '<a href="#/studio">Studio</a>' +
+      '<a href="#/guide">How to use</a>' +
+      '<a href="#/money">Monetization</a>' +
       (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
       '<button type="button" data-action="open-now">Now</button>' +
       '<a href="./privacy.html">Privacy</a>' +
