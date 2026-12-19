@@ -366,6 +366,37 @@
     if (data.settings.noteFilter !== "media" && data.settings.noteFilter !== "text") data.settings.noteFilter = "all";
     if (typeof data.settings.status !== "string") data.settings.status = "";
     if (typeof data.settings.lowerThird !== "string") data.settings.lowerThird = "";
+    data.replyDrafts = Array.isArray(data.replyDrafts) ? data.replyDrafts : [];
+    data.commentDrafts = Array.isArray(data.commentDrafts) ? data.commentDrafts : [];
+    data.storyQueue = Array.isArray(data.storyQueue) ? data.storyQueue : [];
+    data.bookmarkNotes = data.bookmarkNotes && typeof data.bookmarkNotes === "object" ? data.bookmarkNotes : {};
+    data.tagMutes = Array.isArray(data.tagMutes) ? data.tagMutes : [];
+    data.rulesHistory = data.rulesHistory && typeof data.rulesHistory === "object" ? data.rulesHistory : {};
+    data.guides = data.guides && typeof data.guides === "object" ? data.guides : {};
+    data.roles = data.roles && typeof data.roles === "object" ? data.roles : {};
+    data.meetings = data.meetings && typeof data.meetings === "object" ? data.meetings : {};
+    data.cuts = Array.isArray(data.cuts) ? data.cuts : [];
+    data.captionVersions = data.captionVersions && typeof data.captionVersions === "object" ? data.captionVersions : {};
+    data.rehearsalLogs = Array.isArray(data.rehearsalLogs) ? data.rehearsalLogs : [];
+    data.chatMarks = Array.isArray(data.chatMarks) ? data.chatMarks : [];
+    data.lowerPresets = Array.isArray(data.lowerPresets) ? data.lowerPresets : [];
+    data.profileSections = Array.isArray(data.profileSections) ? data.profileSections : [];
+    data.pinLabels = data.pinLabels && typeof data.pinLabels === "object" ? data.pinLabels : {};
+    data.snippets = Array.isArray(data.snippets) ? data.snippets : [];
+    data.tagSets = Array.isArray(data.tagSets) ? data.tagSets : [];
+    data.clipReminders = Array.isArray(data.clipReminders) ? data.clipReminders : [];
+    data.readLog = Array.isArray(data.readLog) ? data.readLog : [];
+    data.outlines = Array.isArray(data.outlines) ? data.outlines : [];
+    data.scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    data.attendance = data.attendance && typeof data.attendance === "object" ? data.attendance : {};
+    data.composerHistory = Array.isArray(data.composerHistory) ? data.composerHistory : [];
+    data.reading = Array.isArray(data.reading) ? data.reading : [];
+    data.boardStacks = Array.isArray(data.boardStacks) ? data.boardStacks : [];
+    if (!data.watchGoal || typeof data.watchGoal !== "object") data.watchGoal = null;
+    if (!data.rehearsal || typeof data.rehearsal !== "object") data.rehearsal = null;
+    if (typeof data.settings.quietAll !== "boolean") data.settings.quietAll = false;
+    if (typeof data.settings.quietFrom !== "number") data.settings.quietFrom = null;
+    if (typeof data.settings.quietTo !== "number") data.settings.quietTo = null;
     if (data.settings.reminderLead !== 5 && data.settings.reminderLead !== 60) data.settings.reminderLead = 10;
     if (data.profiles.me && !Array.isArray(data.profiles.me.links)) data.profiles.me.links = [];
     if (data.settings.textScale !== 115 && data.settings.textScale !== 130) data.settings.textScale = 100;
@@ -671,6 +702,7 @@
     var undo = document.getElementById("toast-undo");
     if (!el || !text) return;
     if (state && state.settings && state.settings.quietToasts && !keepUndo) return;
+    if (!keepUndo && xcall("quietNow") === true) return;
     if (!keepUndo) {
       undoFn = null;
       if (undo) undo.hidden = true;
@@ -702,6 +734,7 @@
             '<a class="quiet-link" href="#/queue">Watch later</a>' +
             '<a class="quiet-link" href="#/saved">Saved</a>' +
             '<a class="quiet-link" href="#/library">Library</a>' +
+            '<a class="quiet-link" href="#/tools">Tools</a>' +
             '<a class="quiet-link" href="#/settings">Settings</a>' +
             '<a class="quiet-link" href="./privacy.html">Privacy</a>' +
             '<a class="me-card" href="#/profile"><span class="avatar" id="side-avatar"></span><span><strong id="side-name">Creator</strong><span id="side-handle">@creator</span></span></a>' +
@@ -789,6 +822,57 @@
       else if (r.name === "status") title = "Status";
       else if (r.name === "rundown") title = "Rundown";
       else if (r.name === "horder") title = "Highlight order";
+      else if (r.name === "tools") title = "Tools";
+      else if (r.name === "rdrafts") title = "Reply drafts";
+      else if (r.name === "hold") title = "Notes on hold";
+      else if (r.name === "tagbox") title = "Tags";
+      else if (r.name === "bnotes") title = "Bookmark notes";
+      else if (r.name === "squeue") title = "Story schedule";
+      else if (r.name === "collage") title = "Collage";
+      else if (r.name === "albums") title = "Album order";
+      else if (r.name === "blabels") title = "Board labels";
+      else if (r.name === "gtools") title = "Group tools";
+      else if (r.name === "announces") title = "Announcements";
+      else if (r.name === "meets") title = "Meeting notes";
+      else if (r.name === "cuts") title = "Cut lists";
+      else if (r.name === "goal") title = "Watch goal";
+      else if (r.name === "caps") title = "Caption history";
+      else if (r.name === "rehearse") title = "Rehearsal";
+      else if (r.name === "marks") title = "Saved chat lines";
+      else if (r.name === "lowers") title = "Lower thirds";
+      else if (r.name === "storage") title = "Storage";
+      else if (r.name === "mex") title = "Message export";
+      else if (r.name === "words") title = "Word check";
+      else if (r.name === "follows") title = "Follows";
+      else if (r.name === "psections") title = "Profile sections";
+      else if (r.name === "quiet") title = "Quiet toasts";
+      else if (r.name === "keys") title = "Keys";
+      else if (r.name === "snippets") title = "Reply snippets";
+      else if (r.name === "dupes") title = "Repeated notes";
+      else if (r.name === "overlap") title = "Board overlap";
+      else if (r.name === "clashes") title = "Event clashes";
+      else if (r.name === "tagsets") title = "Tag sets";
+      else if (r.name === "reminders") title = "Clip reminders";
+      else if (r.name === "week") title = "This week";
+      else if (r.name === "questions") title = "Questions";
+      else if (r.name === "seenotes") title = "Read log";
+      else if (r.name === "intake") title = "Text intake";
+      else if (r.name === "lengths") title = "Playlist length";
+      else if (r.name === "circles") title = "Follows and friends";
+      else if (r.name === "mine") title = "Your clips";
+      else if (r.name === "unfinished") title = "Unfinished clips";
+      else if (r.name === "exports") title = "Downloads";
+      else if (r.name === "outlines") title = "Outlines";
+      else if (r.name === "scenes") title = "Scenes";
+      else if (r.name === "ratings") title = "Your ratings";
+      else if (r.name === "attend") title = "Attendance";
+      else if (r.name === "chistory") title = "Composer history";
+      else if (r.name === "reading") title = "Reading list";
+      else if (r.name === "checks") title = "Checklists";
+      else if (r.name === "findfiles") title = "Group files";
+      else if (r.name === "bstacks") title = "Board stacks";
+      else if (r.name === "muted") title = "Hidden replies";
+      else if (r.name === "schedules") title = "Scheduled notes";
       left = '<h1 class="top-title">' + esc(title) + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
@@ -802,6 +886,7 @@
     var menu = '<div id="phone-menu" class="phone-menu" hidden>' +
       (onVideo ? '<button type="button" data-action="new-video">Post a video</button>' : "") +
       '<a href="#/explore">Explore</a>' +
+      '<a href="#/tools">Tools</a>' +
       '<a href="#/inbox">Inbox' + badge + "</a>" +
       '<a href="#/insights">Insights</a>' +
       '<a href="#/calendar">Calendar</a>' +
@@ -899,6 +984,7 @@
       if (personHidden(v.authorId)) return false;
       if (textMuted((v.title || "") + " " + (v.caption || ""))) return false;
       if (tagHidden(v.tags)) return false;
+      if (xcall("keepVideo", v) === false) return false;
       if (tab === "following" && state.follows.indexOf(v.authorId) < 0) return false;
       return videoMatches(v);
     });
@@ -2090,6 +2176,10 @@
     else if (r.name === "status") document.title = "Status · Roses";
     else if (r.name === "rundown") document.title = "Rundown · Roses";
     else if (r.name === "horder") document.title = "Highlight order · Roses";
+    else if (r.name === "tools") document.title = "Tools · Roses";
+    else if (r.name === "rehearse") document.title = "Rehearsal · Roses";
+    else if (r.name === "collage") document.title = "Collage · Roses";
+    else if (r.name === "cuts") document.title = "Cut lists · Roses";
     maybeOpenRoutedWatch();
   }
   function goHome() {

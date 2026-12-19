@@ -140,6 +140,9 @@ jobs:
           test -f ios/Resources/web/more.js
           test -f ios/Resources/web/further.js
           test -f ios/Resources/web/depth.js
+          test -f ios/Resources/web/span.js
+          test -f ios/Resources/web/wide.js
+          test -f ios/Resources/web/folio.js
           test -d ios/Roses.xcodeproj
 
       - name: Archive
