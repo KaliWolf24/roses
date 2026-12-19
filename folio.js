@@ -74,16 +74,16 @@
   }
 
   function scenesHTML() {
-    var bits = (R.state.scenes || []).map(function (scene, index) {
-      return '<div class="task-row"><span><strong>' + scene.minutes + " min</strong> · " + R.esc(scene.name) + (scene.note ? " · " + R.esc(scene.note) : "") + '</span><button type="button" class="btn btn-quiet" data-action="scene-move" data-index="' + index + '" data-dir="-1">Up</button><button type="button" class="btn btn-quiet" data-action="scene-drop" data-id="' + R.esc(scene.id) + '">Remove</button></div>';
+    var bits = (R.state.planScenes || []).map(function (scene, index) {
+      return '<div class="task-row"><span><strong>' + scene.minutes + " min</strong> · " + R.esc(scene.name) + (scene.note ? " · " + R.esc(scene.note) : "") + '</span><button type="button" class="btn btn-quiet" data-action="plan-move" data-index="' + index + '" data-dir="-1">Up</button><button type="button" class="btn btn-quiet" data-action="plan-drop" data-id="' + R.esc(scene.id) + '">Remove</button></div>';
     }).join("");
     var total = 0;
-    (R.state.scenes || []).forEach(function (scene) { total += scene.minutes || 0; });
-    return page("Scenes", "A planned length for a live or a set. The total is the minutes you entered. This is not a public live.",
-      '<form class="row" data-form="scene-add"><input name="name" maxlength="60" aria-label="Scene" placeholder="Scene" required><input name="minutes" type="number" min="1" max="180" value="5" aria-label="Minutes"><input name="note" maxlength="80" aria-label="Note" placeholder="Note"><button class="btn btn-primary" type="submit">Add</button></form>' +
+    (R.state.planScenes || []).forEach(function (scene) { total += scene.minutes || 0; });
+    return page("Scene plan", "A planned length for a live or a set. The total is the minutes you entered. This is not a public live.",
+      '<form class="row" data-form="plan-add"><input name="name" maxlength="60" aria-label="Scene" placeholder="Scene" required><input name="minutes" type="number" min="1" max="180" value="5" aria-label="Minutes"><input name="note" maxlength="80" aria-label="Note" placeholder="Note"><button class="btn btn-primary" type="submit">Add</button></form>' +
       '<p class="meta">Total ' + total + " min</p>" +
       (bits || '<p class="empty">No scenes yet.</p>') +
-      '<button type="button" class="btn btn-quiet" data-action="scene-export">Download</button>');
+      '<button type="button" class="btn btn-quiet" data-action="plan-export">Download</button>');
   }
 
   function ratingsHTML() {
@@ -92,7 +92,7 @@
     var bits = videos.map(function (v) {
       var stars = "";
       for (var n = 1; n <= 5; n++) {
-        stars += '<button type="button" class="btn ' + ((v.myRating || 0) === n ? "btn-primary" : "btn-quiet") + '" data-action="rate-clip" data-id="' + R.esc(v.id) + '" data-score="' + n + '">' + n + "</button>";
+        stars += '<button type="button" class="btn ' + ((v.myRating || 0) === n ? "btn-primary" : "btn-quiet") + '" data-action="my-rate" data-id="' + R.esc(v.id) + '" data-score="' + n + '">' + n + "</button>";
       }
       return '<article class="card"><h3><a href="#/v/' + R.esc(v.id) + '">' + R.esc(v.title || "Clip") + "</a></h3><div class=\"row\">" + stars + "</div></article>";
     }).join("");
@@ -232,15 +232,15 @@
       return '<a class="search-row" href="' + href + '"><strong>' + R.esc(title) + "</strong><span>" + R.esc(meta) + "</span></a>";
     }
     var outlines = (R.state.outlines || []).length;
-    var scenes = (R.state.scenes || []).length;
+    var scenes = (R.state.planScenes || []).length;
     return '<div class="page-wrap"><h3>Planning</h3><div class="cards"><article class="card">' +
       link("#/outlines", "Outlines", outlines + " outlines") +
-      link("#/scenes", "Scenes", scenes + " scenes") +
-      link("#/ratings", "Your ratings", "Numbers you set on your clips") +
+      link("#/plans", "Scene plan", scenes + " scenes") +
+      link("#/myratings", "Your ratings", "Numbers you set on your clips") +
       link("#/attend", "Attendance", "People you mark present") +
       link("#/chistory", "Composer history", ((R.state.composerHistory || []).length) + " copies") +
       link("#/reading", "Reading list", ((R.state.reading || []).length) + " links") +
-      link("#/checks", "All checklists", "Every board checklist") +
+      link("#/allchecks", "All checklists", "Every board checklist") +
       link("#/findfiles", "Find group files", "Search file text") +
       link("#/bstacks", "Board stacks", ((R.state.boardStacks || []).length) + " stacks") +
       link("#/muted", "Hidden replies", ((R.state.mutedThreads || []).length) + " notes") +
@@ -255,12 +255,12 @@
       return base + extraTools();
     }
     if (route.name === "outlines") return outlinesHTML();
-    if (route.name === "scenes") return scenesHTML();
-    if (route.name === "ratings") return ratingsHTML();
+    if (route.name === "plans") return scenesHTML();
+    if (route.name === "myratings") return ratingsHTML();
     if (route.name === "attend") return attendHTML();
     if (route.name === "chistory") return historyHTML();
     if (route.name === "reading") return readingHTML();
-    if (route.name === "checks") return checksHTML();
+    if (route.name === "allchecks") return checksHTML();
     if (route.name === "findfiles") return findfilesHTML();
     if (route.name === "bstacks") return bstacksHTML();
     if (route.name === "muted") return mutedHTML();
@@ -357,22 +357,22 @@
       location.hash = "#/feed";
       return true;
     }
-    if (name === "scene-move") {
-      if (moveList(R.state.scenes || [], parseInt(btn.getAttribute("data-index") || "0", 10), parseInt(btn.getAttribute("data-dir") || "1", 10))) {
+    if (name === "plan-move") {
+      if (moveList(R.state.planScenes || [], parseInt(btn.getAttribute("data-index") || "0", 10), parseInt(btn.getAttribute("data-dir") || "1", 10))) {
         R.save();
         R.fillView({ keepScroll: true });
       }
       return true;
     }
-    if (name === "scene-drop") {
-      R.state.scenes = (R.state.scenes || []).filter(function (scene) { return scene.id !== id; });
+    if (name === "plan-drop") {
+      R.state.planScenes = (R.state.planScenes || []).filter(function (scene) { return scene.id !== id; });
       R.save();
       R.fillView({ keepScroll: true });
       return true;
     }
-    if (name === "scene-export") {
+    if (name === "plan-export") {
       var total = 0;
-      var lines = (R.state.scenes || []).map(function (scene) {
+      var lines = (R.state.planScenes || []).map(function (scene) {
         total += scene.minutes || 0;
         return scene.minutes + " min · " + scene.name + (scene.note ? " · " + scene.note : "");
       });
@@ -381,7 +381,7 @@
       R.toast("Scenes downloaded");
       return true;
     }
-    if (name === "rate-clip") {
+    if (name === "my-rate") {
       var video = R.videoById(id);
       var score = parseInt(btn.getAttribute("data-score") || "0", 10);
       if (!video || video.authorId !== "me" || score < 1 || score > 5) return true;
@@ -499,14 +499,14 @@
       R.fillView({ keepScroll: true });
       return true;
     }
-    if (kind === "scene-add") {
+    if (kind === "plan-add") {
       var title = String(data.name || "").trim().slice(0, 60);
       var minutes = parseInt(data.minutes || "5", 10);
       if (!title) { R.toast("Name the scene."); return true; }
       if (!minutes || minutes < 1) minutes = 1;
       if (minutes > 180) minutes = 180;
-      R.state.scenes = R.state.scenes || [];
-      R.state.scenes.push({ id: R.uid("scene"), name: title, minutes: minutes, note: String(data.note || "").trim().slice(0, 80) });
+      R.state.planScenes = R.state.planScenes || [];
+      R.state.planScenes.push({ id: R.uid("scene"), name: title, minutes: minutes, note: String(data.note || "").trim().slice(0, 80) });
       R.save();
       R.fillView({ keepScroll: true });
       return true;

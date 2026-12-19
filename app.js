@@ -373,7 +373,6 @@
     data.tagMutes = Array.isArray(data.tagMutes) ? data.tagMutes : [];
     data.rulesHistory = data.rulesHistory && typeof data.rulesHistory === "object" ? data.rulesHistory : {};
     data.guides = data.guides && typeof data.guides === "object" ? data.guides : {};
-    data.roles = data.roles && typeof data.roles === "object" ? data.roles : {};
     data.meetings = data.meetings && typeof data.meetings === "object" ? data.meetings : {};
     data.cuts = Array.isArray(data.cuts) ? data.cuts : [];
     data.captionVersions = data.captionVersions && typeof data.captionVersions === "object" ? data.captionVersions : {};
@@ -387,7 +386,7 @@
     data.clipReminders = Array.isArray(data.clipReminders) ? data.clipReminders : [];
     data.readLog = Array.isArray(data.readLog) ? data.readLog : [];
     data.outlines = Array.isArray(data.outlines) ? data.outlines : [];
-    data.scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    data.planScenes = Array.isArray(data.planScenes) ? data.planScenes : [];
     data.attendance = data.attendance && typeof data.attendance === "object" ? data.attendance : {};
     data.composerHistory = Array.isArray(data.composerHistory) ? data.composerHistory : [];
     data.reading = Array.isArray(data.reading) ? data.reading : [];
@@ -397,6 +396,42 @@
     if (typeof data.settings.quietAll !== "boolean") data.settings.quietAll = false;
     if (typeof data.settings.quietFrom !== "number") data.settings.quietFrom = null;
     if (typeof data.settings.quietTo !== "number") data.settings.quietTo = null;
+    if (typeof data.settings.hideFinished !== "boolean") data.settings.hideFinished = false;
+    var watchGoal = Number(data.settings.watchGoal);
+    data.settings.watchGoal = watchGoal >= 1 && watchGoal <= 30 ? Math.round(watchGoal) : 0;
+    data.threadDrafts = Array.isArray(data.threadDrafts) ? data.threadDrafts : [];
+    data.noteReminders = Array.isArray(data.noteReminders) ? data.noteReminders : [];
+    data.phrases = Array.isArray(data.phrases) ? data.phrases : [];
+    data.storySchedule = Array.isArray(data.storySchedule) ? data.storySchedule : [];
+    data.storyAlbums = Array.isArray(data.storyAlbums) ? data.storyAlbums : [];
+    data.ideas = Array.isArray(data.ideas) ? data.ideas : [];
+    data.clipDrafts = Array.isArray(data.clipDrafts) ? data.clipDrafts : [];
+    data.preflight = Array.isArray(data.preflight) ? data.preflight : [];
+    data.scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    data.guests = Array.isArray(data.guests) ? data.guests : [];
+    data.showSegments = Array.isArray(data.showSegments) ? data.showSegments : [];
+    data.canned = Array.isArray(data.canned) ? data.canned : [];
+    data.liveMarks = Array.isArray(data.liveMarks) ? data.liveMarks : [];
+    data.journal = Array.isArray(data.journal) ? data.journal : [];
+    data.watches = Array.isArray(data.watches) ? data.watches : [];
+    data.watchSeen = data.watchSeen && typeof data.watchSeen === "object" && !Array.isArray(data.watchSeen) ? data.watchSeen : {};
+    data.noteChecks = data.noteChecks && typeof data.noteChecks === "object" && !Array.isArray(data.noteChecks) ? data.noteChecks : {};
+    data.storyOverlays = data.storyOverlays && typeof data.storyOverlays === "object" && !Array.isArray(data.storyOverlays) ? data.storyOverlays : {};
+    data.storyLinks = data.storyLinks && typeof data.storyLinks === "object" && !Array.isArray(data.storyLinks) ? data.storyLinks : {};
+    data.boardTags = data.boardTags && typeof data.boardTags === "object" && !Array.isArray(data.boardTags) ? data.boardTags : {};
+    data.pinMarks = data.pinMarks && typeof data.pinMarks === "object" && !Array.isArray(data.pinMarks) ? data.pinMarks : {};
+    data.roles = data.roles && typeof data.roles === "object" && !Array.isArray(data.roles) ? data.roles : {};
+    data.units = data.units && typeof data.units === "object" && !Array.isArray(data.units) ? data.units : {};
+    data.minutes = data.minutes && typeof data.minutes === "object" && !Array.isArray(data.minutes) ? data.minutes : {};
+    data.welcomes = data.welcomes && typeof data.welcomes === "object" && !Array.isArray(data.welcomes) ? data.welcomes : {};
+    data.rolls = data.rolls && typeof data.rolls === "object" && !Array.isArray(data.rolls) ? data.rolls : {};
+    data.sounds = data.sounds && typeof data.sounds === "object" && !Array.isArray(data.sounds) ? data.sounds : {};
+    data.ratings = data.ratings && typeof data.ratings === "object" && !Array.isArray(data.ratings) ? data.ratings : {};
+    data.clipSpeeds = data.clipSpeeds && typeof data.clipSpeeds === "object" && !Array.isArray(data.clipSpeeds) ? data.clipSpeeds : {};
+    if (!data.quiet || typeof data.quiet !== "object" || Array.isArray(data.quiet)) data.quiet = { on: false, start: 22, end: 7 };
+    if (typeof data.endCard !== "string") data.endCard = "";
+    if (typeof data.activeScene !== "string") data.activeScene = "";
+    if (!data.showRun || typeof data.showRun !== "object" || Array.isArray(data.showRun)) data.showRun = { running: false, index: 0, startedAt: 0, left: null };
     if (data.settings.reminderLead !== 5 && data.settings.reminderLead !== 60) data.settings.reminderLead = 10;
     if (data.profiles.me && !Array.isArray(data.profiles.me.links)) data.profiles.me.links = [];
     if (data.settings.textScale !== 115 && data.settings.textScale !== 130) data.settings.textScale = 100;
@@ -682,6 +717,8 @@
     if (r.name === "u" && (!r.a || r.a === "me")) return "profile";
     if (r.name === "explore" || r.name === "find" || r.name === "tag" || r.name === "playlist" || r.name === "playlists" || r.name === "queue") return "home";
     if (r.name === "inbox" || r.name === "messages" || r.name === "saved" || r.name === "lists" || r.name === "list" || r.name === "settings") return "profile";
+    var navExtra = xcall("navFor", r);
+    if (navExtra) return navExtra;
     return "";
   }
   function isVideoFeed() {
@@ -831,21 +868,21 @@
       else if (r.name === "collage") title = "Collage";
       else if (r.name === "albums") title = "Album order";
       else if (r.name === "blabels") title = "Board labels";
-      else if (r.name === "gtools") title = "Group tools";
+      else if (r.name === "groupdesk") title = "Group tools";
       else if (r.name === "announces") title = "Announcements";
       else if (r.name === "meets") title = "Meeting notes";
       else if (r.name === "cuts") title = "Cut lists";
-      else if (r.name === "goal") title = "Watch goal";
+      else if (r.name === "watchgoal") title = "Watch goal";
       else if (r.name === "caps") title = "Caption history";
       else if (r.name === "rehearse") title = "Rehearsal";
-      else if (r.name === "marks") title = "Saved chat lines";
+      else if (r.name === "chatmarks") title = "Saved chat lines";
       else if (r.name === "lowers") title = "Lower thirds";
       else if (r.name === "storage") title = "Storage";
       else if (r.name === "mex") title = "Message export";
       else if (r.name === "words") title = "Word check";
       else if (r.name === "follows") title = "Follows";
       else if (r.name === "psections") title = "Profile sections";
-      else if (r.name === "quiet") title = "Quiet toasts";
+      else if (r.name === "hush") title = "Quiet toasts";
       else if (r.name === "keys") title = "Keys";
       else if (r.name === "snippets") title = "Reply snippets";
       else if (r.name === "dupes") title = "Repeated notes";
@@ -863,16 +900,20 @@
       else if (r.name === "unfinished") title = "Unfinished clips";
       else if (r.name === "exports") title = "Downloads";
       else if (r.name === "outlines") title = "Outlines";
-      else if (r.name === "scenes") title = "Scenes";
-      else if (r.name === "ratings") title = "Your ratings";
+      else if (r.name === "plans") title = "Scene plan";
+      else if (r.name === "myratings") title = "Your ratings";
       else if (r.name === "attend") title = "Attendance";
       else if (r.name === "chistory") title = "Composer history";
       else if (r.name === "reading") title = "Reading list";
-      else if (r.name === "checks") title = "Checklists";
+      else if (r.name === "allchecks") title = "Checklists";
       else if (r.name === "findfiles") title = "Group files";
       else if (r.name === "bstacks") title = "Board stacks";
       else if (r.name === "muted") title = "Hidden replies";
       else if (r.name === "schedules") title = "Scheduled notes";
+      else {
+        var pageTitle = xcall("pageTitle", r);
+        if (pageTitle) title = pageTitle;
+      }
       left = '<h1 class="top-title">' + esc(title) + "</h1>";
     }
     var hideSearch = r.name === "profile" && r.a === "edit";
@@ -899,6 +940,7 @@
       '<a href="#/files">Group files</a>' +
       '<a href="#/read">Read later</a>' +
       '<a href="#/rundown">Rundown</a>' +
+      '<a href="#/studio">Studio</a>' +
       (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
       '<button type="button" data-action="open-now">Now</button>' +
       '<a href="./privacy.html">Privacy</a>' +
@@ -2180,6 +2222,10 @@
     else if (r.name === "rehearse") document.title = "Rehearsal · Roses";
     else if (r.name === "collage") document.title = "Collage · Roses";
     else if (r.name === "cuts") document.title = "Cut lists · Roses";
+    else {
+      var pageTitle = xcall("pageTitle", r);
+      if (pageTitle) document.title = pageTitle + " · Roses";
+    }
     maybeOpenRoutedWatch();
   }
   function goHome() {

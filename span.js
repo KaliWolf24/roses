@@ -227,15 +227,15 @@
       "</article>" +
       '<article class="card"><h3>Boards and groups</h3>' +
       linkRow("#/blabels", "Board labels", "Labels you assign to pins") +
-      linkRow("#/gtools", "Group tools", "Guides, roles, and rules history") +
+      linkRow("#/groupdesk", "Group tools", "Guides, roles, and rules history") +
       linkRow("#/meets", "Meeting notes", "Notes on events you have") +
       "</article>" +
       '<article class="card"><h3>Clips and live</h3>' +
       linkRow("#/cuts", "Cut lists", "An order of moments in clips") +
-      linkRow("#/goal", "Watch goal", "A count of clips played after you start it") +
+      linkRow("#/watchgoal", "Watch goal", "A count of clips played after you start it") +
       linkRow("#/caps", "Caption history", "Earlier captions of your clips") +
       linkRow("#/rehearse", "Rehearsal", "A practice room that is not public") +
-      linkRow("#/marks", "Saved chat lines", "Lines you kept from a saved live") +
+      linkRow("#/chatmarks", "Saved chat lines", "Lines you kept from a saved live") +
       linkRow("#/lowers", "Lower thirds", "Lines for your own live screen") +
       "</article>" +
       '<article class="card"><h3>This device</h3>' +
@@ -244,7 +244,7 @@
       linkRow("#/words", "Word check", "Test your muted and live words") +
       linkRow("#/follows", "Follows", "Handles you follow here") +
       linkRow("#/psections", "Profile sections", "Text blocks on your profile") +
-      linkRow("#/quiet", "Quiet toasts", "Hold toasts on this device") +
+      linkRow("#/hush", "Quiet toasts", "Hold toasts on this device") +
       linkRow("#/keys", "Keys", "Keys that already move the clip feed") +
       "</article></div>");
   }
@@ -374,7 +374,7 @@
     var id = R.route().a;
     if (!id) {
       var list = (R.state.groups || []).map(function (g) {
-        return linkRow("#/gtools/" + g.id, g.name, R.isMember(g.id) ? "You are a member" : "Not a member");
+        return linkRow("#/groupdesk/" + g.id, g.name, R.isMember(g.id) ? "You are a member" : "Not a member");
       }).join("");
       return page("Group tools", "Guides, roles, and earlier rules stay on this device.",
         list || '<p class="empty">No groups yet.</p>');
@@ -475,8 +475,8 @@
     var target = goal && goal.target ? goal.target : 0;
     return page("Watch goal", "The count is clips whose watch history was saved after you started the goal. It is not a streak from anywhere else.",
       (target ? '<p><strong>' + count + " of " + target + "</strong> since " + R.esc(R.formatWhen(goal.since)) + ".</p>" : '<p class="empty">No goal yet.</p>') +
-      '<form class="row" data-form="goal-set"><label>Clips<input name="target" type="number" min="1" max="50" value="' + (target || 3) + '" required></label><button class="btn btn-primary" type="submit">Start from now</button></form>' +
-      (target ? '<button type="button" class="btn btn-quiet" data-action="goal-clear">Clear goal</button>' : ""));
+      '<form class="row" data-form="watchgoal"><label>Clips<input name="target" type="number" min="1" max="50" value="' + (target || 3) + '" required></label><button class="btn btn-primary" type="submit">Start from now</button></form>' +
+      (target ? '<button type="button" class="btn btn-quiet" data-action="watchgoal-clear">Clear goal</button>' : ""));
   }
 
   function capsHTML() {
@@ -518,11 +518,11 @@
 
   function marksHTML() {
     var saved = (R.state.chatMarks || []).map(function (mark) {
-      return '<article class="card"><p><strong>' + R.esc(mark.name || "Creator") + "</strong> " + R.esc(mark.text || "") + '</p><button type="button" class="btn btn-quiet" data-action="mark-drop" data-id="' + R.esc(mark.id) + '">Remove</button></article>';
+      return '<article class="card"><p><strong>' + R.esc(mark.name || "Creator") + "</strong> " + R.esc(mark.text || "") + '</p><button type="button" class="btn btn-quiet" data-action="chatmark-drop" data-id="' + R.esc(mark.id) + '">Remove</button></article>';
     }).join("");
     var transcripts = (R.state.transcripts || []).map(function (item) {
       var lines = (item.lines || []).slice(0, 30).map(function (line, index) {
-        return '<div class="search-row"><span>' + R.esc((line.name || "Creator") + ": " + (line.text || "")) + '</span><button type="button" class="btn btn-quiet" data-action="mark-save" data-transcript="' + R.esc(item.id) + '" data-index="' + index + '">Keep</button></div>';
+        return '<div class="search-row"><span>' + R.esc((line.name || "Creator") + ": " + (line.text || "")) + '</span><button type="button" class="btn btn-quiet" data-action="chatmark-save" data-transcript="' + R.esc(item.id) + '" data-index="' + index + '">Keep</button></div>';
       }).join("");
       return '<article class="card"><h3>' + R.esc(item.title || "Live") + "</h3>" + (lines || '<p class="empty">No lines saved for that live.</p>') + "</article>";
     }).join("");
@@ -604,7 +604,7 @@
   function quietHTML() {
     var s = R.state.settings || {};
     return page("Quiet toasts", "While this is on, ordinary toasts stay hidden. Undo still shows. Notices in the inbox are unchanged.",
-      '<form data-form="quiet"><label class="check"><input type="checkbox" name="all" value="1"' + (s.quietAll ? " checked" : "") + "> Hold toasts</label><div class=\"row\"><label>From " + hourSelect("from", typeof s.quietFrom === "number" ? s.quietFrom : null) + "</label><label>Until " + hourSelect("to", typeof s.quietTo === "number" ? s.quietTo : null) + '</label></div><p class="hint">Hours use the clock on this device. Leave both hours empty to skip the window.</p><button class="btn btn-primary" type="submit">Save</button></form>');
+      '<form data-form="hush"><label class="check"><input type="checkbox" name="all" value="1"' + (s.quietAll ? " checked" : "") + "> Hold toasts</label><div class=\"row\"><label>From " + hourSelect("from", typeof s.quietFrom === "number" ? s.quietFrom : null) + "</label><label>Until " + hourSelect("to", typeof s.quietTo === "number" ? s.quietTo : null) + '</label></div><p class="hint">Hours use the clock on this device. Leave both hours empty to skip the window.</p><button class="btn btn-primary" type="submit">Save</button></form>');
   }
 
   function keysHTML() {
@@ -634,21 +634,21 @@
     if (route.name === "collage") return collageHTML();
     if (route.name === "albums") return albumsHTML();
     if (route.name === "blabels") return blabelsHTML();
-    if (route.name === "gtools") return gtoolsHTML();
+    if (route.name === "groupdesk") return gtoolsHTML();
     if (route.name === "announces") return announcesHTML();
     if (route.name === "meets") return meetsHTML();
     if (route.name === "cuts") return cutsHTML();
-    if (route.name === "goal") return goalHTML();
+    if (route.name === "watchgoal") return goalHTML();
     if (route.name === "caps") return capsHTML();
     if (route.name === "rehearse") return rehearseHTML();
-    if (route.name === "marks") return marksHTML();
+    if (route.name === "chatmarks") return marksHTML();
     if (route.name === "lowers") return lowersHTML();
     if (route.name === "storage") return storageHTML();
     if (route.name === "mex") return mexHTML();
     if (route.name === "words") return wordsHTML(R.ui.wordReport || "");
     if (route.name === "follows") return followsHTML();
     if (route.name === "psections") return psectionsHTML();
-    if (route.name === "quiet") return quietHTML();
+    if (route.name === "hush") return quietHTML();
     if (route.name === "keys") return keysHTML();
     return null;
   }
@@ -1061,7 +1061,7 @@
       R.openModal(R.modalWrap("Add this moment", '<form data-form="cut-current"><input type="hidden" name="video" value="' + R.esc(playing.id) + '"><input type="hidden" name="at" value="' + fraction + '"><p class="meta">' + R.esc(playing.title || "Clip") + " · " + Math.round(fraction * 100) + '%</p><label>Cut list<select name="cut">' + opts + '</select></label><label>Note<input name="note" maxlength="80"></label><button class="btn btn-primary" type="submit">Add</button></form>'));
       return true;
     }
-    if (name === "goal-clear") {
+    if (name === "watchgoal-clear") {
       R.state.watchGoal = null;
       R.save();
       R.fillView({ keepScroll: true });
@@ -1112,7 +1112,7 @@
       R.toast("Rehearsal downloaded");
       return true;
     }
-    if (name === "mark-save") {
+    if (name === "chatmark-save") {
       var transcript = findBy(R.state.transcripts || [], btn.getAttribute("data-transcript"));
       var index = parseInt(btn.getAttribute("data-index") || "-1", 10);
       var line = transcript && transcript.lines ? transcript.lines[index] : null;
@@ -1125,7 +1125,7 @@
       R.fillView({ keepScroll: true });
       return true;
     }
-    if (name === "mark-drop") {
+    if (name === "chatmark-drop") {
       R.state.chatMarks = (R.state.chatMarks || []).filter(function (mark) { return mark.id !== id; });
       R.save();
       R.fillView({ keepScroll: true });
@@ -1376,7 +1376,7 @@
       else R.fillView({ keepScroll: true });
       return true;
     }
-    if (kind === "goal-set") {
+    if (kind === "watchgoal") {
       var target = parseInt(data.target || "0", 10);
       if (!target || target < 1) target = 1;
       if (target > 50) target = 50;
@@ -1457,7 +1457,7 @@
       R.fillView({ keepScroll: true });
       return true;
     }
-    if (kind === "quiet") {
+    if (kind === "hush") {
       R.state.settings.quietAll = data.all === "1";
       var from = data.from === "" || data.from == null ? null : parseInt(data.from, 10);
       var to = data.to === "" || data.to == null ? null : parseInt(data.to, 10);
@@ -1568,7 +1568,7 @@
       var base = call("groupTop", g) || "";
       if (!R || !g) return base;
       var role = rolesOf(g.id).me || "";
-      return base + '<p class="meta"><a href="#/gtools/' + R.esc(g.id) + '">Group tools</a>' + (role ? " · Your role on this device: " + R.esc(role) : "") + "</p>";
+      return base + '<p class="meta"><a href="#/groupdesk/' + R.esc(g.id) + '">Group tools</a>' + (role ? " · Your role on this device: " + R.esc(role) : "") + "</p>";
     },
     keepGroupPost: function (ctx) { return call("keepGroupPost", ctx); },
     boardChrome: function (board) {
