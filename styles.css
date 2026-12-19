@@ -1604,3 +1604,14 @@ body.theme-dark .replies-label select { background: #24181c; color: var(--ink); 
 @media (max-width: 720px) {
   .compare-grid { grid-template-columns: 1fr; }
 }
+.guide-page .guide-jump { margin: 12px 0 8px; }
+.guide-page .guide-jump .board-chip { flex-basis: 140px; }
+.guide-section { margin-top: 12px; }
+.guide-section h3 { margin: 0 0 8px; font-family: var(--serif); }
+.guide-section h4 { margin: 14px 0 6px; }
+.guide-steps { margin: 8px 0 12px; padding-left: 1.2em; }
+.guide-steps li { margin: 0 0 8px; }
+.guide-faq { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 8px 0; background: white; }
+.guide-faq summary { font-weight: 700; cursor: pointer; }
+.guide-faq p { margin: 8px 0 0; }
+body.theme-dark .guide-faq { background: #24181c; }
