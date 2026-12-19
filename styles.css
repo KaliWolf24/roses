@@ -1571,3 +1571,36 @@ body.text-lg .now-rail { font-size: 19px; }
 body.theme-dark .link-card,
 body.theme-dark .cal button,
 body.theme-dark .replies-label select { background: #24181c; color: var(--ink); }
+.studio-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.studio-grid .board-chip {
+  flex: 1 1 168px;
+  min-width: min(100%, 168px);
+  max-width: 100%;
+  overflow: visible;
+}
+.studio-grid .board-chip strong,
+.studio-grid .board-chip .meta {
+  white-space: normal;
+  overflow: visible;
+  word-break: break-word;
+}
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.compare-grid p { margin: 6px 0; }
+.show-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 32px;
+  font-weight: 700;
+  margin: 8px 0;
+}
+@media (max-width: 720px) {
+  .compare-grid { grid-template-columns: 1fr; }
+}
