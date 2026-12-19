@@ -351,6 +351,7 @@
     badgeCount: function () { return call("badgeCount"); },
     topbar: function () { return call("topbar"); },
     shareExtra: function (ctx) { return call("shareExtra", ctx); },
+    quietNow: function () { return call("quietNow"); },
     pageTitle: function (route) {
       if (route && route.name === "guide") return "How to use";
       return call("pageTitle", route);

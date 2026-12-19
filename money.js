@@ -609,6 +609,7 @@
     badgeCount: forward("badgeCount"),
     topbar: forward("topbar"),
     shareExtra: forward("shareExtra"),
+    quietNow: forward("quietNow"),
     pageTitle: function (route) {
       if (route && TITLES[route.name]) return TITLES[route.name];
       return call("pageTitle", route);
