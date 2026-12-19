@@ -319,7 +319,7 @@
 
   function collageHTML() {
     return page("Collage", "Pick two to four images. Roses draws them into one photo and stores it on this device.",
-      '<form data-form="collage"><input type="file" accept="image/*" multiple required><label>Note<textarea name="text" maxlength="500"></label><label>Alt text<input name="alt" maxlength="180"></label><button class="btn btn-primary" type="submit">Make collage</button></form>');
+      '<form data-form="collage"><input type="file" accept="image/*" multiple required><label>Note<textarea name="text" maxlength="500"></textarea></label><label>Alt text<input name="alt" maxlength="180"></label><button class="btn btn-primary" type="submit">Make collage</button></form>');
   }
 
   function albumsHTML() {
