@@ -872,13 +872,14 @@
       '<button type="button" data-action="support-open" data-who="site" data-external-support="1">Support</button>' +
       "</div>";
     var searchBtn = hideSearch ? "" : '<button type="button" class="top-icon top-search-btn" data-action="toggle-search" aria-label="Search" aria-expanded="false">' + icon("search") + "</button>";
+    var helpBtn = '<a class="top-help-btn" href="#/guide" aria-label="How it works" title="How it works"><span class="top-help-mark" aria-hidden="true">?</span><span class="top-help-label">How it works</span></a>';
     var moreBtn = '<button type="button" class="top-icon top-more-btn" data-action="phone-menu" aria-label="More actions" aria-expanded="false">' + icon("more") + badge + "</button>";
     document.getElementById("topbar").innerHTML = '<div class="top-row">' + left + search + '<span class="spacer"></span>' + postBtn +
       (xcall("topbar") || "") +
       '<button type="button" class="btn btn-quiet now-toggle phone-defer" data-action="open-now">Now</button>' +
       '<span class="mobile-tools phone-defer"><a class="quiet-link" href="./privacy.html">Privacy</a><button type="button" class="btn btn-quiet" data-action="support-open" data-who="site" data-external-support="1">Support</button></span>' +
-      searchBtn + moreBtn +
-      '<button type="button" class="btn btn-live" data-action="go-live"><span class="live-dot" aria-hidden="true"></span>Go Live</button></div>' + menu;
+      searchBtn + helpBtn + moreBtn +
+      '<button type="button" class="btn btn-live" data-action="go-live" aria-label="Go Live"><span class="live-dot" aria-hidden="true"></span><span class="go-live-label">Go Live</span></button></div>' + menu;
     var bar = document.getElementById("topbar");
     if (bar && ui.searchOpen) bar.classList.add("search-open");
     requestAnimationFrame(placeToast);
