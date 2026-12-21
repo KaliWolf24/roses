@@ -192,7 +192,7 @@
     var name = String(handle || "").trim();
     if (!name) return false;
     var escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    var re = new RegExp("(^|[^A-Za-z0-9_])@" + escaped + "([^A-Za-z0-9_]|$)", "i");
+    var re = new RegExp("(^|[^A-Za-z0-9._-])@" + escaped + "([^A-Za-z0-9._-]|$)", "i");
     return re.test(String(text || ""));
   };
 
@@ -599,9 +599,24 @@
       liveMarks: state.liveMarks || [],
       endCard: state.endCard || "",
       journal: state.journal || [],
-      watches: state.watches || []
+      watches: state.watches || [],
+      username: packUsername(state)
     };
   };
+
+  function packUsername(state) {
+    var U = root.RosesUsername;
+    var handle = state && state.profiles && state.profiles.me ? state.profiles.me.handle : "";
+    if (U && U.pack) return U.pack(state && state.username, handle);
+    var raw = state && state.username && typeof state.username === "object" ? state.username : {};
+    return {
+      claimed: !!raw.claimed,
+      handle: String(raw.handle || handle || "creator"),
+      claimedAt: Number(raw.claimedAt) || 0,
+      changedAt: Number(raw.changedAt) || 0,
+      history: Array.isArray(raw.history) ? raw.history : []
+    };
+  }
 
   Studio.applySlice = function (state, raw) {
     var data = raw;
@@ -634,6 +649,10 @@
     else next.quiet = state.quiet || { on: false, start: 22, end: 7 };
     if (!state.endCard && typeof data.endCard === "string") next.endCard = data.endCard.slice(0, 180);
     else next.endCard = state.endCard || "";
+    if (data.username && typeof data.username === "object" && !Array.isArray(data.username)) {
+      var U = root.RosesUsername;
+      next.username = U && U.restore ? U.restore(data.username, data.username.handle) : packUsername({ username: data.username, profiles: { me: { handle: data.username.handle } } });
+    } else next.username = packUsername(state);
     return { ok: true, patch: next };
   };
 
@@ -1481,7 +1500,7 @@
     return page("This week", "Every number is a count of items stored here. Nothing is added to fill a gap.", body);
   }
   function sliceHTML() {
-    return page("Studio file", "The file is the studio lists from this browser: drafts, phrases, roles, clip labels, the show clock, and the rest of this page. Importing adds items that are not already here. It does not post them, and it does not replace your notes, clips, or messages.",
+    return page("Studio file", "The file is the studio lists from this browser: drafts, phrases, roles, clip labels, the show clock, your @username, the username cooldown timestamp, and the rest of this page. Importing adds items that are not already here. It does not post them, and it does not replace your notes, clips, or messages.",
       '<button type="button" class="btn btn-primary" data-action="slice-export">Download studio file</button>' +
       '<form data-form="slice-import"><label>Paste a studio file<textarea name="text" maxlength="500000"></textarea></label><button class="btn btn-primary" type="submit">Add from file</button></form>');
   }
@@ -2567,6 +2586,9 @@
         if (key === "studio") return;
         R.state[key] = patch[key];
       });
+      if (patch.username && R.state.profiles && R.state.profiles.me && patch.username.handle) {
+        R.state.profiles.me.handle = patch.username.handle;
+      }
       ensureState();
       R.save();
       R.toast("Studio lists added on this device");
