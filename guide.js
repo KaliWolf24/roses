@@ -67,7 +67,7 @@
         "<strong>Live</strong> is a public room you start with Go Live. Other people can open the LIVE tab, watch if their network can receive the picture, chat, and send a heart or fire."
       ]) +
       "<p>Studio holds drafts, reminders, phrases, board tools, group tools, clip tools, live tools, a seven-day review, and a Studio file for those lists. Monetization holds payout handles, offers, royalty split sheets, and an earnings ledger you type yourself. Every ledger total starts at $0.00.</p>" +
-      "<p>There is no Roses account and no login. Your profile starts as Creator, @creator. Change the name, handle, bio, and support links in Edit profile. Counts on screen are the items this browser stored. Nothing is added to make a number look larger.</p>" +
+      "<p>There is no Roses account and no login. You do not need an email or password. Your profile starts as Creator, @creator. On this device you can pick a @username in Profile and change it every 20 days if you want a new one. Change the display name, bio, and support links in Edit profile. Counts on screen are the items this browser stored. Nothing is added to make a number look larger.</p>" +
       '<div class="row">' + openBtn("#/home", "Open clips") + openBtn("#/feed", "Open notes") + openBtn("#/boards", "Open boards") + openBtn("#/groups", "Open groups") + openBtn("#/people", "Open people") + openBtn("#/home/live", "Open LIVE") + openBtn("#/studio", "Open Studio") + openBtn("#/money", "Open Monetization") + "</div>";
   }
 
@@ -79,7 +79,7 @@
       "<p>The sidebar opens the same six areas. Under it, How to use, Studio, Monetization, Library, Settings, and Privacy are quiet links. Now stays in the right column. Search is in the top bar. Post appears on Home.</p>" +
       "<h4>First session</h4>" +
       steps([
-        "Open Profile, then Edit profile. Change the display name and handle if you want. Save the profile. The name in a live room is this display name.",
+        "Open Profile. Claim a @username if you have not picked one yet. You can change that username every 20 days. Then open Edit profile if you want a different display name. Save the profile. The name in a live room is this display name, and the room also shows your @username.",
         "Open Feed. Write a short note in the box that says What's happening? and press Post. A short note stays under 500 characters unless you mark Long note.",
         "On Feed, tap Your story. Add words, pick a color, and optionally add a photo or video. Press Add story. The story stays in the row for a day.",
         "Open Boards and press New board. Name the board. Then open a note or a clip, press Share, then Pin to a board.",
@@ -172,7 +172,8 @@
         "Open People. Pages lists pages stored here. Press New page, then give it a name, handle, category, and about text. Follow a page to keep it.",
         "Friends is the other tab. Add a friend with a name and handle. That friend stays in this browser. You can remove them later.",
         "Open a profile to see videos, notes, and follows stored for that person. Follow is a real count of follows stored here.",
-        "Edit profile saves display name, handle, bio, accent, avatar, pronouns, location, a link, loop, appearance, and support links.",
+        "Profile is where you claim or change your @username. There is no account. After you save a username, the next change unlocks 20 days later, and Profile shows the date and the days and hours remaining.",
+        "Edit profile saves display name, username, bio, accent, avatar, pronouns, location, a link, loop, appearance, and support links. A locked username stays locked there until the 20 days have passed.",
         "Messages stay in this browser. They are not delivered to another device. You can search, pin, and mark a saved line.",
         "Search from the top bar and press Enter. Results cover clips, notes, people, groups, pages, boards, events, and lives. Filter those results by type. A tag such as #live opens that tag.",
         "Explore lists tags, unfinished clips, public lives, events, groups, and boards that are already on this device, plus public rooms the directory can see.",
@@ -299,7 +300,7 @@
   }
 
   function savingBody() {
-    return "<p>Roses needs no account and no login. Notes, profiles, follows, friends, groups, events, pages, boards, reactions, comments, bookmarks, playlists, messages, drafts, offers, split sheets, the earnings ledger, and Studio lists stay in this browser on this device. Photos and videos you add stay in this browser too. Counts are the items stored here.</p>" +
+    return "<p>Roses needs no account and no login. You can pick a @username on this device and change it every 20 days. Notes, profiles, follows, friends, groups, events, pages, boards, reactions, comments, bookmarks, playlists, messages, drafts, offers, split sheets, the earnings ledger, and Studio lists stay in this browser on this device. Photos and videos you add stay in this browser too. Counts are the items stored here.</p>" +
       "<h4>What stays on the device</h4>" +
       bullets([
         "Text Roses saves, including the profile and the ledger, lives in this browser's local storage.",
@@ -313,9 +314,9 @@
       steps([
         "Insights, then Copy of this browser, then Download JSON, saves the text Roses has stored here. Photos and videos stay in this browser.",
         "Import JSON, linked from Library, replaces the text saved in this browser with a file you choose. Photos and videos already stored here are not inside that file. This is a full replace.",
-        "Studio, then Studio file, downloads Studio lists. Adding from that file adds items that are not already here. It does not replace notes, clips, or messages.",
+        "Studio, then Studio file, downloads Studio lists, including your @username and the username cooldown timestamp. Adding from that file adds items that are not already here and restores that username. It does not replace notes, clips, or messages.",
         "The earnings ledger can download CSV or JSON of the amounts you logged. That file is a copy of the ledger, not a bank statement.",
-        "To move to another phone or computer, download the JSON copy, open Roses on the other device, and import that file. Then add photos and videos again if you still have the originals. A Studio file can carry drafts and other Studio lists.",
+        "To move to another phone or computer, download the JSON copy, open Roses on the other device, and import that file. Then add photos and videos again if you still have the originals. A Studio file can carry drafts, other Studio lists, your @username, and the username cooldown timestamp.",
         "Clearing this browser's site data, or Reset this browser in Edit profile, removes what Roses stored here. A file you downloaded stays wherever you saved it."
       ]) +
       '<div class="row"><a class="btn btn-quiet" href="./privacy.html">Privacy</a>' + openBtn("#/insights", "Insights") + openBtn("#/import", "Import JSON") + openBtn("#/slice", "Studio file") + openBtn("#/library", "Library") + openBtn("#/ledger", "Earnings ledger") + "</div>";
@@ -341,7 +342,7 @@
 
   function faqBody() {
     var items = [
-      ["Do I need an account?", "No. Roses does not ask you to log in. The profile in this browser is the one you edit."],
+      ["Do I need an account?", "No. Roses does not ask you to log in, and it does not need an email or password. You can pick a @username on this device and change it every 20 days if you want a new one."],
       ["Where do my notes go?", "They stay in this browser on this device. Another phone does not receive them."],
       ["How do I move Roses to another device?", "Download JSON from Insights. On the other device, open Import JSON and choose that file. Photos and videos are not inside the JSON file. Download a Studio file if you also want drafts and other Studio lists."],
       ["Why did the camera stay off?", "Go Live asks for the camera and microphone in the same tap. If you decline, if none is available, or if the page is not allowed to open a camera, Roses Live Studio starts and the camera stays off. The camera needs localhost or HTTPS. The iOS app serves the pages on the phone so the camera can start."],
@@ -350,7 +351,7 @@
       ["Is the earnings ledger a balance I can withdraw?", "No. The ledger is a list you type after money arrives in X Money, PayPal, Venmo, or Chime. Totals start at $0.00. Roses cannot pay that list out."],
       ["Why is Donate / Support missing in the iOS app?", "External support links start hidden there. Turn on Show external support links in Edit profile or on Payouts. The website can show the links when a profile has a handle."],
       ["Will a reminder arrive if I close the tab?", "No. Reminders, scheduled notes, and scheduled stories run only while Roses is open."],
-      ["What does a Studio file contain?", "Studio lists such as drafts, phrases, roles, and the show clock. It does not replace your notes, clips, or messages when you import it."],
+      ["What does a Studio file contain?", "Studio lists such as drafts, phrases, roles, and the show clock, plus your @username and the username cooldown timestamp. It does not replace your notes, clips, or messages when you import it."],
       ["What does Import JSON do?", "It replaces the text saved in this browser with the file you choose. It is a full replace. Photos and videos already stored here stay until you clear site data."],
       ["Why is a shared link empty on another phone?", "Notes, clips, and boards stay in the browser that created them. A public live link works while that room is still listed. Other items do not travel with the link."],
       ["How do I find this guide again?", "Use How it works in the top bar, How to use in the desktop sidebar, or How to use in More on a phone."],

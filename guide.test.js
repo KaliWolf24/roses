@@ -60,6 +60,9 @@ assert(html.indexOf("id=\"guide-money\"") >= 0, "money section has an anchor");
 });
 assert(html.indexOf("six parts") >= 0, "explains the six parts");
 assert(html.indexOf("no Roses account") >= 0, "says there is no account");
+assert(html.indexOf("no login") >= 0, "says there is no login");
+assert(html.indexOf("every 20 days") >= 0, "says a username can change every 20 days");
+assert(html.indexOf("@username") >= 0, "explains the on-device username");
 assert(html.indexOf("Quick start") >= 0 && html.indexOf("What's happening?") >= 0, "quick start names the real composer");
 assert(html.indexOf("Your story") >= 0 && html.indexOf("New board") >= 0 && html.indexOf("Post a video") >= 0, "quick start covers story, board, and clip");
 assert(html.indexOf("X Money") >= 0 && html.indexOf("PayPal") >= 0 && html.indexOf("Venmo") >= 0 && html.indexOf("Chime") >= 0, "names the four support services");
@@ -73,6 +76,7 @@ assert(html.indexOf("does not send a payout") >= 0, "says the Payouts page does 
 assert(html.indexOf("not delivered to another device") >= 0, "messages stay on the device");
 assert(html.indexOf("Download JSON") >= 0 && html.indexOf("Import JSON") >= 0, "explains the full backup");
 assert(html.indexOf("Studio file") >= 0 && html.indexOf("This week") >= 0, "covers Studio review and backup");
+assert(html.indexOf("cooldown timestamp") >= 0, "says a Studio file carries the username cooldown");
 assert(html.indexOf("same tap") >= 0 && html.indexOf("Roses Live Studio") >= 0, "explains camera permission and Live Studio");
 assert(html.indexOf("up to 5 viewers") >= 0, "states the live viewer cap");
 assert(html.indexOf("Heart") >= 0 && html.indexOf("Fire") >= 0, "names live reactions");

@@ -1678,6 +1678,27 @@ body.theme-dark .replies-label select { background: #24181c; color: var(--ink); 
   padding: 8px 12px;
   background: white;
 }
+.username-card { margin: 0 0 14px; }
+.username-card h3 { margin: 0 0 8px; font-family: var(--serif); }
+.username-now { font-weight: 700; margin: 0 0 8px; overflow-wrap: anywhere; }
+.username-status { margin: 0 0 10px; overflow-wrap: anywhere; }
+.username-status.is-locked { color: var(--crimson-deep); font-weight: 650; }
+.username-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.username-field span { font-weight: 700; color: var(--ink); }
+.username-field input { flex: 1; min-width: 0; }
+.username-feedback { margin: -4px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+.username-feedback.is-ok { color: #2c6b45; }
+.username-feedback.is-bad { color: var(--crimson-deep); }
+.username-history { margin-top: 10px; }
+.username-history ul { margin: 0; padding-left: 1.2em; }
+.username-history li { overflow-wrap: anywhere; }
+.username-card input:disabled,
+.editor input[name="handle"]:disabled {
+  opacity: 1;
+  background: #efe6e1;
+  color: var(--muted);
+  cursor: not-allowed;
+}
 .guide-section { margin-top: 12px; }
 .guide-section > summary { cursor: pointer; list-style: none; }
 .guide-section > summary::-webkit-details-marker { display: none; }
@@ -1692,3 +1713,6 @@ body.theme-dark .replies-label select { background: #24181c; color: var(--ink); 
 .guide-faq summary { font-weight: 700; cursor: pointer; }
 .guide-faq p { margin: 8px 0 0; }
 body.theme-dark .guide-faq { background: #24181c; }
+body.theme-dark .username-status.is-locked,
+body.theme-dark .username-feedback.is-bad { color: #f3c1cb; }
+body.theme-dark .username-feedback.is-ok { color: #9ad4b0; }
