@@ -65,6 +65,8 @@ The app asks for the camera and microphone for Go Live. Those permission strings
 
 `ios/copy-web.sh` copies the site into the app, including `live-net.js`, and stops if a required file is missing. The phone serves those files on `127.0.0.1` only. App Transport Security allows that loopback HTTP so the bundled pages can load, and still does not allow arbitrary web loads. The shell writes the screen’s safe-area insets into the page, and the page also uses those insets for the status bar, the home indicator, stories, and the live room. The privacy manifest lists the display name and live room text as data sent off the device for public live. It is not linked to an account and it is not used for tracking.
 
-`.github/workflows/ios-app-store.yml` runs on `macos-latest` only when you start it by hand or push a `v*` tag. It installs XcodeGen, copies the website into the app, signs with your Apple Distribution certificate and provisioning profile, and uploads the `.ipa` to App Store Connect for TestFlight. Opening a pull request does not start it.
+`.github/workflows/ios-app-store.yml` runs on `macos-latest` only when you start it by hand or push a `v*` tag. It installs XcodeGen, copies the website into the app, signs with your Apple Distribution certificate and provisioning profile, and uploads the `.ipa` to App Store Connect for TestFlight. Opening a pull request does not start that upload.
+
+`.github/workflows/ios-compile.yml` compiles the same app for iOS when a pull request is opened, or when you start it by hand after it is on the default branch. Signing stays off. Nothing is uploaded to Apple. The unsigned `.app` is kept as a workflow artifact.
 
 The steps to create the API key, the certificate, and the GitHub secrets are in [APP_STORE_SETUP.md](APP_STORE_SETUP.md).
