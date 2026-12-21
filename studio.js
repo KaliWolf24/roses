@@ -2895,6 +2895,7 @@
     badgeCount: forward("badgeCount"),
     topbar: forward("topbar"),
     shareExtra: forward("shareExtra"),
+    quietNow: forward("quietNow"),
     pageTitle: function (route) {
       if (!route || !Studio.TITLES[route.name]) return null;
       return Studio.TITLES[route.name];

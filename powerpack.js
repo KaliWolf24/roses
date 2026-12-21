@@ -1925,6 +1925,7 @@
       return base;
     },
     shareExtra: forward("shareExtra"),
+    quietNow: forward("quietNow"),
     pageTitle: function (route) {
       if (route && route.name === "addons") return "Add-ons";
       if (route && route.name === "pp") {
