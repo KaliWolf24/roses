@@ -746,6 +746,7 @@
             '<a class="quiet-link" href="#/saved">Saved</a>' +
             '<a class="quiet-link" href="#/library">Library</a>' +
             '<a class="quiet-link" href="#/settings">Settings</a>' +
+            '<a class="quiet-link" href="#/addons">Add-ons</a>' +
             '<a class="quiet-link" href="#/guide">How to use</a>' +
             '<a class="quiet-link" href="#/money">Monetization</a>' +
             '<a class="quiet-link" href="./privacy.html">Privacy</a>' +
@@ -864,6 +865,7 @@
       '<a href="#/read">Read later</a>' +
       '<a href="#/rundown">Rundown</a>' +
       '<a href="#/studio">Studio</a>' +
+      '<a href="#/addons">Add-ons</a>' +
       '<a href="#/guide">How to use</a>' +
       '<a href="#/money">Monetization</a>' +
       (onVideo ? '<button type="button" data-action="video-sort">' + esc(sortLabel) + "</button>" : "") +
