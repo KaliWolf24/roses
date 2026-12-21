@@ -178,7 +178,7 @@
     return esc(text).replace(/#([A-Za-z0-9_]+)/g, function (_, tag) {
       var low = tag.toLowerCase();
       return '<a class="tag" href="#/tag/' + esc(low) + '">#' + esc(low) + "</a>";
-    }).replace(/@([A-Za-z0-9_]{2,20})/g, function (_, handle) {
+    }).replace(/@([A-Za-z0-9][A-Za-z0-9._-]{1,23})/g, function (_, handle) {
       var low = handle.toLowerCase();
       var ids = Object.keys(state.profiles || {});
       var i;
@@ -278,7 +278,8 @@
       drafts: [],
       highlights: [],
       composerDraft: "",
-      recentSearches: []
+      recentSearches: [],
+      username: { claimed: false, handle: "creator", claimedAt: 0, changedAt: 0, history: [] }
     };
   }
   function hydrate(data) {
@@ -418,6 +419,12 @@
       if (typeof data.profiles.me.location !== "string") data.profiles.me.location = "";
       if (typeof data.profiles.me.link !== "string") data.profiles.me.link = "";
       if (typeof data.profiles.me.pinnedPost !== "string") data.profiles.me.pinnedPost = "";
+    }
+    if (window.RosesUsername) {
+      data.username = window.RosesUsername.hydrate(data.username, data.profiles.me && data.profiles.me.handle);
+      if (data.username.claimed && data.profiles.me) data.profiles.me.handle = data.username.handle;
+    } else if (!data.username || typeof data.username !== "object") {
+      data.username = { claimed: false, handle: (data.profiles.me && data.profiles.me.handle) || "creator", claimedAt: 0, changedAt: 0, history: [] };
     }
     return data;
   }
@@ -580,6 +587,84 @@
   }
   function cleanHandle(raw) {
     return String(raw || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  }
+  function usernameApi() {
+    return window.RosesUsername || null;
+  }
+  function usernameRecord() {
+    var U = usernameApi();
+    var me = getMe();
+    if (!U) {
+      state.username = state.username && typeof state.username === "object" ? state.username : { claimed: false, handle: me.handle || "creator", claimedAt: 0, changedAt: 0, history: [] };
+      return state.username;
+    }
+    state.username = U.hydrate(state.username, me.handle);
+    if (state.username.claimed) me.handle = state.username.handle;
+    return state.username;
+  }
+  function applyUsername(raw) {
+    var U = usernameApi();
+    if (!U) return { ok: false, error: "Username tools did not load.", record: usernameRecord() };
+    var result = U.apply(usernameRecord(), raw, Date.now(), function (handle) { return handleTaken(handle, "me"); });
+    if (!result.ok) return result;
+    state.username = result.record;
+    getMe().handle = result.record.handle;
+    return result;
+  }
+  function usernameStatus() {
+    var U = usernameApi();
+    var rec = usernameRecord();
+    if (!U) return { claimed: !!rec.claimed, locked: false, text: "", handle: rec.handle };
+    return U.status(rec, Date.now());
+  }
+  function usernameHistoryHTML(rec) {
+    var list = (rec && rec.history) || [];
+    if (!list.length) return "";
+    return '<div class="username-history"><p class="hint">Previous usernames on this device</p><ul>' + list.map(function (item) {
+      var when = item.at && window.RosesUsername ? " · " + window.RosesUsername.formatDate(item.at) : "";
+      return "<li>@" + esc(item.handle) + esc(when) + "</li>";
+    }).join("") + "</ul></div>";
+  }
+  function usernameFeedbackText(raw) {
+    var U = usernameApi();
+    if (!U) return "";
+    var check = U.validate(raw);
+    if (!String(raw || "").trim()) return "3–24 characters. Letters, numbers, dots, hyphens, or underscores.";
+    if (!check.ok) return check.error;
+    if (handleTaken(check.handle, "me")) return "That username is already used on this device.";
+    return "@" + check.handle + " is available on this device.";
+  }
+  function paintUsernameFeedback(input) {
+    if (!input) return;
+    var box = input.form ? input.form.querySelector("[data-username-feedback]") : null;
+    if (!box) return;
+    var text = usernameFeedbackText(input.value);
+    var U = usernameApi();
+    var check = U ? U.validate(input.value) : { ok: false };
+    box.textContent = text;
+    box.classList.toggle("is-ok", !!(check.ok && !handleTaken(check.handle, "me")));
+    box.classList.toggle("is-bad", !check.ok && !!String(input.value || "").trim());
+  }
+  function usernameFieldsHTML(kind) {
+    var rec = usernameRecord();
+    var info = usernameStatus();
+    var me = getMe();
+    var locked = !!info.locked;
+    var actionLabel = !info.claimed ? "Claim username" : "Change username";
+    var disabled = locked ? " disabled" : "";
+    var value = me.handle || rec.handle || "creator";
+    return '<section class="username-card card">' +
+      "<h3>Username</h3>" +
+      '<p class="hint">No account or login. This @username stays on this device. After you save one, you can change it every 20 days.</p>' +
+      '<p class="username-now">@' + esc(value) + (info.claimed ? "" : " · not claimed yet") + "</p>" +
+      '<p class="username-status' + (locked ? " is-locked" : "") + '">' + esc(info.text) + "</p>" +
+      '<form data-form="' + kind + '">' +
+      '<label>Username<span class="username-field"><span aria-hidden="true">@</span><input name="handle" maxlength="26" value="' + esc(value) + '" autocomplete="username" spellcheck="false"' + disabled + "></span></label>" +
+      '<p class="username-feedback" data-username-feedback>' + esc(locked ? "This username is locked." : usernameFeedbackText(value)) + "</p>" +
+      (locked ? "" : '<button class="btn btn-primary" type="submit">' + actionLabel + "</button>") +
+      "</form>" +
+      usernameHistoryHTML(rec) +
+      "</section>";
   }
   function safeHttp(raw) {
     var v = String(raw || "").trim();
@@ -1040,7 +1125,7 @@
       videoMediaHTML(v) +
       '<div class="vshade"></div>' +
       '<button type="button" class="big-play" data-action="play-toggle" aria-label="Play">' + icon("play") + "</button>" +
-      '<div class="vmeta"><div class="vauthor"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="who"><a class="name" href="' + personHref(author) + '">' + esc(author.name || "Roses") + '</a><span class="at">' + kindBit + ago(v.createdAt) + "</span></span>" + follow + remove + "</div>" +
+      '<div class="vmeta"><div class="vauthor"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="who"><a class="name" href="' + personHref(author) + '">' + esc(author.name || "Roses") + '</a><span class="at">' + kindBit + "@" + esc(author.handle || "") + " · " + ago(v.createdAt) + "</span></span>" + follow + remove + "</div>" +
       '<h2 class="vtitle">' + esc(v.title || "Clip") + "</h2>" + resume +
       '<p class="vcap">' + linkify(v.caption || "") + "</p>" +
       (state.settings.captions && v.caption ? '<p class="on-caption">' + esc(v.caption) + "</p>" : "") +
@@ -1399,7 +1484,8 @@
       tiles = items.length ? '<div class="masonry">' + items.map(function (entry, i) { return pinTile(entry, i, false); }).join("") + "</div>" : '<div class="empty-state"><h2>Nothing to pin yet.</h2></div>';
     }
     var tools = selected && selected ? '<button type="button" class="btn btn-quiet danger" data-action="delete-board" data-id="' + esc(selected.id) + '">Delete board</button>' : "";
-    return '<div class="wide-wrap"><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Boards</h2><button type="button" class="btn btn-primary" data-action="new-board">New board</button></div><div class="board-row">' + chips + "</div>" + tools + chrome + tiles + "</div>";
+    var boardWho = selected ? '<p class="meta">Board by @' + esc((getMe().handle || "creator")) + "</p>" : "";
+    return '<div class="wide-wrap"><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Boards</h2><button type="button" class="btn btn-primary" data-action="new-board">New board</button></div><div class="board-row">' + chips + "</div>" + boardWho + tools + chrome + tiles + "</div>";
   }
 
   function groupCardHTML(g) {
@@ -1426,7 +1512,8 @@
       var mine = state.rsvps[ev.id] || "";
       var del = ev.createdBy === "me" ? '<button type="button" class="btn btn-quiet" data-action="delete-event" data-id="' + esc(ev.id) + '">Remove</button>' : "";
       var evGroup = ev.groupId ? findGroup(ev.groupId) : null;
-      var evExtra = (ev.live ? '<p class="meta">Live</p>' : "") + (evGroup ? '<p class="meta"><a href="#/group/' + esc(evGroup.id) + '">' + esc(evGroup.name) + "</a></p>" : "");
+      var host = profile(ev.createdBy) || (ev.createdBy === "me" ? getMe() : null);
+      var evExtra = (ev.live ? '<p class="meta">Live</p>' : "") + (evGroup ? '<p class="meta"><a href="#/group/' + esc(evGroup.id) + '">' + esc(evGroup.name) + "</a></p>" : "") + (host && host.handle ? '<p class="meta">Hosted by @' + esc(host.handle) + "</p>" : "");
       return '<article class="event"><h3>' + esc(ev.name) + "</h3><p class=\"meta\">" + esc(untilLabel(ev.when)) + " · " + esc(formatWhen(ev.when)) + (ev.where ? " · " + esc(ev.where) : "") + "</p><p>" + esc(ev.details || "") + "</p>" + evExtra + '<p class="meta">Going · ' + going + " · Interested · " + interested + '</p><div class="row"><button type="button" class="btn ' + (mine === "going" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="going" aria-pressed="' + (mine === "going") + '">Going</button><button type="button" class="btn ' + (mine === "interested" ? "btn-primary" : "btn-quiet") + '" data-action="rsvp" data-id="' + esc(ev.id) + '" data-status="interested" aria-pressed="' + (mine === "interested") + '">Interested</button>' + (xcall("eventExtra", ev) || "") + del + "</div></article>";
     }).join("");
     return '<div class="wide-wrap"><div class="subtabs"><a href="#/groups">Groups</a><a class="active" href="#/groups/events">Events</a><a href="#/calendar">Calendar</a></div><div class="row" style="justify-content:space-between"><h2 style="font-family:var(--serif);margin:0">Events</h2><button type="button" class="btn btn-primary" data-action="new-event">New event</button></div><div class="cards">' + cards + "</div></div>";
@@ -1455,7 +1542,9 @@
     var rules = '<section class="card"><h3>Rules</h3><p>' + (g.rules ? esc(g.rules) : "No rules yet.") + "</p><p class=\"hint\">Rules are stored in this browser.</p></section>";
     var groupTop = xcall("groupTop", g) || "";
     var memberLine = joined ? "You are a member. " : "";
-    return '<div class="page-wrap"><p class="meta"><a href="#/groups">Groups</a></p><h2 style="font-family:var(--serif)">' + esc(g.name) + "</h2><p>" + esc(g.description || "") + '</p><p class="meta">' + memberLine + (n === 0 ? "No members yet" : (n === 1 ? "1 member in this browser" : n + " members in this browser")) + '</p><div class="row"><button type="button" class="btn ' + (joined ? "btn-quiet" : "btn-primary") + '" data-action="join-group" data-id="' + esc(g.id) + '">' + (joined ? "Leave" : "Join") + "</button>" + rulesBtn + del + "</div>" + groupTop + rules + composer + posts.map(postCard).join("") + "</div>";
+    var maker = profile(g.createdBy) || (g.createdBy === "me" ? getMe() : null);
+    var makerLine = maker && maker.handle ? '<p class="meta">Created by @' + esc(maker.handle) + "</p>" : "";
+    return '<div class="page-wrap"><p class="meta"><a href="#/groups">Groups</a></p><h2 style="font-family:var(--serif)">' + esc(g.name) + "</h2><p>" + esc(g.description || "") + '</p>' + makerLine + '<p class="meta">' + memberLine + (n === 0 ? "No members yet" : (n === 1 ? "1 member in this browser" : n + " members in this browser")) + '</p><div class="row"><button type="button" class="btn ' + (joined ? "btn-quiet" : "btn-primary") + '" data-action="join-group" data-id="' + esc(g.id) + '">' + (joined ? "Leave" : "Join") + "</button>" + rulesBtn + del + "</div>" + groupTop + rules + composer + posts.map(postCard).join("") + "</div>";
   }
 
   function pagesHTML() {
@@ -1513,6 +1602,7 @@
     var pr = profileRoute();
     var person = profile(pr.id);
     if (!person) return '<div class="page-wrap"><div class="empty-state"><h2>That profile is not on Roses.</h2></div></div>';
+    if (person.id === "me") usernameRecord();
     if (pr.tab === "edit" && person.id === "me") return editorHTML();
     var tab = pr.tab || "videos";
     var customBody = null;
@@ -1615,7 +1705,8 @@
     var friendStat = person.id === "me" ? '<div><strong>' + friends + '</strong><span>Friends</span></div>' : "";
     var videoStat = '<div><strong>' + videoN + '</strong><span>Videos</span></div><div><strong>' + noteN + '</strong><span>Notes</span></div>' +
       (person.id === "me" ? '<div><strong>' + Math.round(watchedMin) + '</strong><span>Min watched</span></div>' : "");
-    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + "</p>" + headExtra + '<div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + videoStat + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div><div class=\"tabs\">" + tabs + "</div>" + body + "</div>";
+    var usernameBlock = person.id === "me" ? usernameFieldsHTML("username") : "";
+    return '<div class="page-wrap"><div class="profile-head"><span class="avatar lg">' + avatarSVG(person, 84) + '</span><div><h2>' + esc(person.name || "Creator") + '</h2><p class="meta">@' + esc(person.handle || "") + "</p><p>" + (person.bio ? linkify(person.bio) : "") + "</p>" + headExtra + '<div class="stats"><div><strong>' + followers + '</strong><span>Followers</span></div><div><strong>' + following + '</strong><span>Following</span></div>' + videoStat + friendStat + "</div>" + followingLine + groupsLine + '<div class="row">' + actions + "</div></div></div>" + usernameBlock + '<div class="tabs">' + tabs + "</div>" + body + "</div>";
   }
   function editorHTML() {
     var me = getMe();
@@ -1631,9 +1722,14 @@
     if (iosApp()) {
       ios = '<label class="check"><input type="checkbox" name="showExternalSupport"' + (state.settings.showExternalSupport ? " checked" : "") + "> Show external support links</label><p class=\"hint\">External support links stay off in the iOS app unless you turn them on. App Store rules may still require an Apple entitlement before a build ships with them visible. Roses does not take a payment inside the app.</p>";
     }
+    var uname = usernameStatus();
+    var handleLock = uname.locked ? " disabled" : "";
     return '<div class="page-wrap"><form class="editor" data-form="profile"><h2 style="font-family:var(--serif);margin-top:0">Edit profile</h2>' +
       '<label>Display name<input name="name" required maxlength="40" value="' + esc(me.name) + '" autocomplete="nickname"></label>' +
-      '<label>Handle<input name="handle" required maxlength="20" pattern="[A-Za-z0-9_]{2,20}" value="' + esc(me.handle) + '" autocomplete="username"></label>' +
+      '<label>Username<span class="username-field"><span aria-hidden="true">@</span><input name="handle" required maxlength="26" value="' + esc(me.handle) + '" autocomplete="username" spellcheck="false"' + handleLock + "></span></label>" +
+      '<p class="username-feedback" data-username-feedback>' + esc(uname.locked ? "This username is locked." : usernameFeedbackText(me.handle)) + "</p>" +
+      '<p class="hint">' + esc(uname.text) + " No account or login is required.</p>" +
+      usernameHistoryHTML(usernameRecord()) +
       '<label>Bio<textarea name="bio" maxlength="280">' + esc(me.bio || "") + "</textarea></label>" +
       "<p class=\"hint\">Accent</p><div class=\"swatches\">" + accents + "</div>" +
       "<p class=\"hint\">Avatar</p><div class=\"choices\">" + avatars + "</div>" +
@@ -3244,7 +3340,7 @@
     var storyExtra = xcall("storyChrome", story) || "";
     document.getElementById("story-root").innerHTML =
       '<div class="story-screen" role="dialog" aria-modal="true" aria-label="Story"><div class="story-card' + (storyExtra ? " has-extra" : "") + '" style="background:linear-gradient(180deg,' + accent.c + "," + accent.a + ')">' +
-      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="story-who"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">' + ago(story.createdAt) + (story.audience === "close" ? " · Close friends" : "") + '</div></span><button type="button" class="btn btn-quiet" data-action="keep-story" data-id="' + esc(story.id) + '">Keep</button>' + mineStory + '<button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
+      '<div class="story-bars">' + bars + '</div><div class="story-top"><span class="avatar sm">' + avatarSVG(author, 32) + '</span><span class="story-who"><strong>' + esc(author.name || "") + '</strong><div class="meta" style="color:white">@' + esc(author.handle || "") + " · " + ago(story.createdAt) + (story.audience === "close" ? " · Close friends" : "") + '</div></span><button type="button" class="btn btn-quiet" data-action="keep-story" data-id="' + esc(story.id) + '">Keep</button>' + mineStory + '<button type="button" class="round-btn" data-action="story-pause" aria-label="Pause story">' + icon("pause") + '</button><button type="button" class="round-btn" data-action="story-close" aria-label="Close story">' + icon("close") + '</button></div>' +
       '<div class="story-body">' + inner + "</div>" + (storyExtra ? '<div class="story-extra">' + storyExtra + "</div>" : "") + '<button type="button" class="zone left" data-action="story-prev" aria-label="Previous story"></button><button type="button" class="zone right" data-action="story-next" aria-label="Next story"></button></div></div>';
     hydrateMedia(document.getElementById("story-root"));
   }
@@ -3588,12 +3684,22 @@
       form.reset();
       return;
     }
+    if (kind === "username") {
+      var claimed = applyUsername(data.handle);
+      if (!claimed.ok) { toast(claimed.error); paintUsernameFeedback(form.querySelector('[name="handle"]')); return; }
+      save();
+      toast(claimed.claimedNow ? "Username claimed on this device" : (claimed.changed ? "Username changed on this device" : "Username saved"));
+      fillView({ keepScroll: true });
+      updateIdentity();
+      return;
+    }
     if (kind === "profile") {
       var name = (data.name || "").trim();
-      var handle = cleanHandle(data.handle);
+      var handleRaw = data.handle != null && data.handle !== "" ? data.handle : getMe().handle;
       if (!name) { toast("Add a display name."); return; }
-      if (handle.length < 2) { toast("Use a handle with at least 2 letters or numbers."); return; }
-      if (handleTaken(handle, "me")) { toast("That handle is already taken on Roses."); return; }
+      var U = usernameApi();
+      var preview = U ? U.apply(usernameRecord(), handleRaw, Date.now(), function (handle) { return handleTaken(handle, "me"); }) : { ok: false, error: "Username tools did not load." };
+      if (!preview.ok) { toast(preview.error); return; }
       var x = normalizeSupport("x", data.xMoney);
       var paypal = normalizeSupport("paypal", data.paypal);
       var venmo = normalizeSupport("venmo", data.venmo);
@@ -3602,9 +3708,11 @@
       if (paypal && paypal.error) { toast("That PayPal name could not be read."); return; }
       if (venmo && venmo.error) { toast("That Venmo name could not be read."); return; }
       if (chime && chime.error) { toast("That Chime tag could not be read."); return; }
+      var applied = applyUsername(handleRaw);
+      if (!applied.ok) { toast(applied.error); return; }
       var me = getMe();
       me.name = name.slice(0, 40);
-      me.handle = handle.slice(0, 20);
+      me.handle = applied.record.handle;
       me.bio = (data.bio || "").trim().slice(0, 280);
       me.accent = ACCENTS[data.accent] ? data.accent : me.accent;
       me.avatar = Math.max(0, Math.min(5, parseInt(data.avatar || "0", 10) || 0));
@@ -4321,6 +4429,9 @@
       var card = e.target.closest(".vcard");
       if (card && card._player) card._player.seek(Number(e.target.value) / 1000);
     }
+    if (e.target.name === "handle" && e.target.form && (e.target.form.getAttribute("data-form") === "profile" || e.target.form.getAttribute("data-form") === "username")) {
+      paintUsernameFeedback(e.target);
+    }
   }
   function onKey(e) {
     var tag = document.activeElement ? document.activeElement.tagName : "";
@@ -4524,6 +4635,8 @@
       hasSupport: hasSupport,
       cleanHandle: cleanHandle,
       handleTaken: handleTaken,
+      usernameRecord: usernameRecord,
+      applyUsername: applyUsername,
       paintRail: paintRail,
       clipHidden: clipHidden,
       watchedFraction: watchedFraction,
