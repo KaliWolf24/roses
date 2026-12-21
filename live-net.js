@@ -33,6 +33,9 @@
   var offlineSince = 0;
   var stopTimer = 0;
 
+  function cleanLiveHandle(raw) {
+    return String(raw || "").replace(/^@+/, "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 24);
+  }
   function utf8(str) {
     var s = String(str);
     if (window.TextEncoder) return new TextEncoder().encode(s);
@@ -442,7 +445,7 @@
     if (!/^[a-z0-9]{4,40}$/.test(hostId)) return null;
     var beat = Number(info.beat);
     if (!beat || beat - Date.now() > 120000) return null;
-    var handle = String(info.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20);
+    var handle = cleanLiveHandle(info.handle);
     var accent = /^[a-z]{3,16}$/.test(info.accent || "") ? info.accent : "crimson";
     return {
       id: id,
@@ -580,7 +583,7 @@
           presenceHook({
             kind: msg.kind,
             name: plain(msg.name, 40) || "Creator",
-            handle: String(msg.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
+            handle: cleanLiveHandle(msg.handle),
             from: plain(msg.from, 40)
           });
         } catch (eHere) {}
@@ -592,7 +595,7 @@
     var chat = {
       id: plain(msg.id, 48),
       name: plain(msg.name, 40) || "Creator",
-      handle: String(msg.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
+      handle: cleanLiveHandle(msg.handle),
       text: text,
       at: Number(msg.at) || Date.now(),
       from: plain(msg.from, 40)
@@ -899,7 +902,7 @@ function peerUp(pc) {
         id: roomId,
         title: plain(meta && meta.title, 80) || "Roses live",
         name: plain(meta && meta.name, 40) || "Creator",
-        handle: String(meta && meta.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
+        handle: cleanLiveHandle(meta && meta.handle),
         accent: /^[a-z]{3,16}$/.test(meta && meta.accent || "") ? meta.accent : "crimson",
         avatar: Math.max(0, Math.min(8, parseInt(meta && meta.avatar, 10) || 0)),
         mode: meta && meta.mode === "camera" ? "camera" : "studio",
@@ -1076,7 +1079,7 @@ function peerUp(pc) {
       id: plain(msg.id, 48) || rid("c"),
       from: myId(),
       name: plain(msg.name, 40) || "Creator",
-      handle: String(msg.handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20),
+      handle: cleanLiveHandle(msg.handle),
       text: plain(msg.text, 280),
       at: Date.now()
     };
@@ -1100,7 +1103,7 @@ function peerUp(pc) {
   function setWatchProfile(name, handle) {
     if (!watch || watch.closed) return;
     watch.displayName = plain(name, 40) || "Creator";
-    watch.displayHandle = String(handle || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20);
+    watch.displayHandle = cleanLiveHandle(handle);
   }
   function sendPresence(kind) {
     if (!watch || watch.closed || !pool) return false;
